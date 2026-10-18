@@ -1959,6 +1959,11 @@
     const BLUE_ROOM_MAX_LEVEL = 50;
     const ORIGINAL_TANK_SPEED = 58;
     const ORIGINAL_SHELL_SPEED = 280;
+    const ELECTRIC_SPLIT_DURATION = 20;
+    const ELECTRIC_SPLIT_SPEED_MULTIPLIER = 1.85;
+    const ELECTRIC_SPLIT_SEPARATION = 58;
+    const ELECTRIC_SPLIT_HALF_LENGTH = 48;
+    const ELECTRIC_SPLIT_HALF_WIDTH = 21;
     const HULL_DAMAGE = 24;
     const COLORS = {
       player: ["#2f6f54", "#9aa3ad", "#ff9f1c", "#8d41c7"],
@@ -2157,7 +2162,7 @@
       const startX = 1700 - (topDoorSpecs.length * doorW + (topDoorSpecs.length - 1) * gap) / 2;
       const topDoors = topDoorSpecs.map((door, index) => ({
         ...door,
-        x: startX + index * (doorW + gap), y: -18, w: doorW, h: 96, side: "top"
+        x: startX + index * (doorW + gap), y: 0, w: doorW, h: 70, side: "top"
       }));
       return {
         w: 3400,
@@ -2168,8 +2173,8 @@
         arenaDoor: topDoors.find((door) => door.kind === "arena"),
         siegeDoor: topDoors.find((door) => door.kind === "siege") || null,
         blueRoomDoor: topDoors.find((door) => door.kind === "blueRoom") || null,
-        tankDoor: { x: -28, y: 195, w: 125, h: 210, label: "TANK", side: "left" },
-        upgradeDoor: { x: -28, y: 530, w: 125, h: 210, label: "UPGRADE", side: "left" }
+        tankDoor: { x: 0, y: 205, w: 76, h: 190, label: "TANK", side: "left" },
+        upgradeDoor: { x: 0, y: 535, w: 76, h: 190, label: "UPGRADE", side: "left" }
       };
     }
 
@@ -2181,8 +2186,8 @@
       return { x: door.x + door.w / 2, y: door.y + door.h + 62, angle: Math.PI / 2 };
     }
 
-    function garageTopDoorAt(layout, x, y) {
-      if (y >= 88) return null;
+    function garageTopDoorAt(layout, x, y, reach = 0) {
+      if (y >= 78 + reach) return null;
       return layout.topDoors.find((door) => x > door.x - 20 && x < door.x + door.w + 20) || null;
     }
 
@@ -2475,10 +2480,11 @@
       updateElectricSplitButtons();
       const x = broken ? game.garage.x : tank.x;
       const y = broken ? game.garage.y : tank.y;
-      const topDoor = garageTopDoorAt(layout, x, y);
+      const topDoor = garageTopDoorAt(layout, x, y, broken ? 0 : tank.r + 14);
       if (topDoor && !broken) return enterGarageTopDoor(topDoor.kind);
-      if (x < 112 && y > layout.tankDoor.y - 12 && y < layout.tankDoor.y + layout.tankDoor.h + 12) return enterGarageRoom("tank");
-      if (x < 112 && y > layout.upgradeDoor.y - 12 && y < layout.upgradeDoor.y + layout.upgradeDoor.h + 12) return enterGarageRoom("upgrade");
+      const sideDoorReach = 78 + (broken ? 28 : tank.r + 14);
+      if (x < sideDoorReach && y > layout.tankDoor.y - 12 && y < layout.tankDoor.y + layout.tankDoor.h + 12) return enterGarageRoom("tank");
+      if (x < sideDoorReach && y > layout.upgradeDoor.y - 12 && y < layout.upgradeDoor.y + layout.upgradeDoor.h + 12) return enterGarageRoom("upgrade");
       for (let index = 0; index < layout.pads.length; index++) {
         const pad = layout.pads[index];
         if (broken && account.activeTankSlot === index && Math.hypot(x - pad.x, y - pad.y) < 94) {
@@ -2533,59 +2539,62 @@
     }
 
     function drawTopWallDoor(door, open = false) {
-      const { x, y, w, h, label } = door;
+      const { x, w, label } = door;
+      const wallDepth = 60;
       ctx.save();
-      ctx.fillStyle = "#1b3440";
-      roundRect(x - 10, y, w + 20, h + 10, 4); ctx.fill();
-      ctx.fillStyle = "#4d6975";
-      roundRect(x - 2, y + 5, w + 4, h, 3); ctx.fill();
       ctx.fillStyle = open ? "#03090d" : "#07131d";
-      roundRect(x + 13, 0, w - 26, h - 17, 3); ctx.fill();
+      ctx.fillRect(x + 4, 0, w - 8, wallDepth + 8);
+      ctx.fillStyle = "rgba(2,9,13,.42)";
+      ctx.beginPath();
+      ctx.moveTo(x + 4, wallDepth);
+      ctx.lineTo(x + w - 4, wallDepth);
+      ctx.lineTo(x + w - 18, wallDepth + 17);
+      ctx.lineTo(x + 18, wallDepth + 17);
+      ctx.closePath();
+      ctx.fill();
+      drawGarageWallBlock(x - 10, 0, 14, wallDepth);
+      drawGarageWallBlock(x + w - 4, 0, 14, wallDepth);
+      drawGarageWallBlock(x + 4, 0, w - 8, 10);
       ctx.fillStyle = "rgba(105,225,239,.5)";
-      roundRect(x + 23, h - 10, w - 46, 6, 3); ctx.fill();
+      roundRect(x + 17, wallDepth - 3, w - 34, 6, 3); ctx.fill();
       const plaqueW = Math.min(w - 20, Math.max(84, label.length * 13 + 30));
       ctx.fillStyle = "#172f3b";
-      roundRect(x + w / 2 - plaqueW / 2, 4, plaqueW, 32, 4); ctx.fill();
+      roundRect(x + w / 2 - plaqueW / 2, 13, plaqueW, 31, 4); ctx.fill();
       ctx.fillStyle = "#fff7df";
       ctx.font = `900 ${label.length > 7 ? 14 : 18}px system-ui`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(label, x + w / 2, 20);
+      ctx.fillText(label, x + w / 2, 29);
       ctx.restore();
     }
 
     function drawSideWallDoor(door, open = false) {
-      const { x, y, w, h, label } = door;
-      const sideArchPath = (inset = 0) => {
-        const left = x + inset;
-        const top = y + inset;
-        const bottom = y + h - inset;
-        const right = x + w - inset;
-        const shoulder = right - Math.min(70, w * .34);
-        ctx.beginPath();
-        ctx.moveTo(left, top);
-        ctx.lineTo(shoulder, top);
-        ctx.quadraticCurveTo(right, top, right, y + h / 2);
-        ctx.quadraticCurveTo(right, bottom, shoulder, bottom);
-        ctx.lineTo(left, bottom);
-        ctx.closePath();
-      };
+      const { y, h, label } = door;
+      const wallDepth = 60;
+      const passageDepth = 78;
       ctx.save();
-      sideArchPath();
-      ctx.fillStyle = "#294653"; ctx.fill();
-      ctx.strokeStyle = "#1b3440"; ctx.lineWidth = 14; ctx.lineJoin = "round"; ctx.stroke();
-      sideArchPath(11);
-      ctx.fillStyle = "#102532"; ctx.fill();
-      ctx.strokeStyle = "#a5c1c5"; ctx.lineWidth = 5; ctx.stroke();
-      sideArchPath(20);
-      ctx.fillStyle = open ? "#050d14" : "#08151e"; ctx.fill();
+      ctx.fillStyle = open ? "#03090d" : "#07131d";
+      ctx.fillRect(0, y + 5, passageDepth, h - 10);
+      ctx.fillStyle = "rgba(2,9,13,.42)";
+      ctx.beginPath();
+      ctx.moveTo(wallDepth, y + 5);
+      ctx.lineTo(passageDepth + 14, y + 19);
+      ctx.lineTo(passageDepth + 14, y + h - 19);
+      ctx.lineTo(wallDepth, y + h - 5);
+      ctx.closePath();
+      ctx.fill();
+      drawGarageWallBlock(0, y - 12, wallDepth, 17);
+      drawGarageWallBlock(0, y + h - 5, wallDepth, 17);
+      drawGarageWallBlock(0, y + 5, 10, h - 10);
       ctx.fillStyle = "rgba(105,225,239,.45)";
-      roundRect(x + w - 25, y + h * .28, 6, h * .44, 3); ctx.fill();
+      roundRect(wallDepth - 3, y + 18, 6, h - 36, 3); ctx.fill();
       const plaqueW = Math.min(136, Math.max(92, label.length * 13 + 28));
+      ctx.translate(29, y + h / 2);
+      ctx.rotate(-Math.PI / 2);
       ctx.fillStyle = "#172f3b";
-      roundRect(x + 24, y + 8, plaqueW, 34, 5); ctx.fill();
-      ctx.fillStyle = "#fff7df"; ctx.font = "900 19px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(label, x + 24 + plaqueW / 2, y + 25);
+      roundRect(-plaqueW / 2, -17, plaqueW, 34, 5); ctx.fill();
+      ctx.fillStyle = "#fff7df"; ctx.font = "900 17px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(label, 0, 0);
       ctx.restore();
     }
 
@@ -4651,7 +4660,7 @@
         floatHitCount: 0,
         electricTracks: !!config.electricTracks,
         electricSplitTime: 0,
-        electricSplitTotal: 30,
+        electricSplitTotal: ELECTRIC_SPLIT_DURATION,
         electricSplitVictims: new Set(),
         electricCapturedId: null,
         capturedById: null,
@@ -5660,16 +5669,15 @@
 
     function updateElectricSplit(tank, dt, tanks = game.tanks) {
       if (!tank.electricTracks || tank.electricSplitTime <= 0) return;
-      tank.electricSplitTime = Math.max(0, tank.electricSplitTime - dt);
       const captured = tank.electricCapturedId
         ? tanks.find((other) => other.id === tank.electricCapturedId && other.alive)
         : null;
       if (captured) {
         syncCapturedElectricTank(tank, captured);
-        if (tank.electricSplitTime <= 0) releaseElectricCapture(tank, true, tanks);
         return;
       }
       if (tank.electricCapturedId) tank.electricCapturedId = null;
+      tank.electricSplitTime = Math.max(0, tank.electricSplitTime - dt);
       const forwardX = Math.cos(tank.bodyAngle);
       const forwardY = Math.sin(tank.bodyAngle);
       const sideX = -forwardY;
@@ -6316,7 +6324,8 @@
       const garageWorld = !!tank.garageWorld;
       const wreckSlow = garageWorld || tank.waterGlide ? 1 : wreckSlowAt(tank.x, tank.y, tank.r);
       const terrainSlow = garageWorld || tank.waterGlide ? 1 : terrainSlowAt(tank.x, tank.y, tank.r);
-      const speed = tank.speed * (tank.hp < tank.maxHp * .35 ? .78 : 1) * wreckSlow * terrainSlow;
+      const splitSpeed = electricSplitActive(tank) ? ELECTRIC_SPLIT_SPEED_MULTIPLIER : 1;
+      const speed = tank.speed * splitSpeed * (tank.hp < tank.maxHp * .35 ? .78 : 1) * wreckSlow * terrainSlow;
       tank.vx = x * speed;
       tank.vy = y * speed;
       if (Math.hypot(x, y) > .05) tank.bodyAngle = lerpAngle(tank.bodyAngle, Math.atan2(y, x), tank.turnSpeed * dt);
@@ -6567,9 +6576,9 @@
 
     function electricTrackLocalHitboxes(tank, padding = 0) {
       const scale = tank.visualScale || 1;
-      const halfLength = 32 * scale + padding;
-      const halfWidth = 11 * scale + padding;
-      const separation = 54 * scale;
+      const halfLength = ELECTRIC_SPLIT_HALF_LENGTH * scale + padding;
+      const halfWidth = ELECTRIC_SPLIT_HALF_WIDTH * scale + padding;
+      const separation = ELECTRIC_SPLIT_SEPARATION * scale;
       return [-1, 1].map((side) => ({
         x: -halfLength,
         y: side * separation - halfWidth,
@@ -6805,7 +6814,7 @@
       const forwardY = Math.sin(angle);
       const sideX = -Math.sin(tank.bodyAngle || 0);
       const sideY = Math.cos(tank.bodyAngle || 0);
-      const separation = 54 * (tank.visualScale || 1);
+      const separation = ELECTRIC_SPLIT_SEPARATION * (tank.visualScale || 1);
       return [-1, 1].map((side) => ({
         x: tank.x + forwardX * forwardDistance + sideX * separation * side,
         y: tank.y + forwardY * forwardDistance + sideY * separation * side
@@ -8742,7 +8751,7 @@
     function drawBattleDoor() {
       const door = game.entryDoor;
       if (door.side === "left") {
-        drawSideWallDoor({ x: -20, y: door.y - 120, w: 205, h: 240, label: game.roundExit ? "GARAGE" : "ENTRY" }, !!game.roundExit);
+        drawSideWallDoor({ x: 0, y: door.y - 95, w: 78, h: 190, label: game.roundExit ? "GARAGE" : "ENTRY" }, !!game.roundExit);
         return;
       }
       drawRoomDoor(door.x - 88, door.y - 95, 176, 190, game.roundExit ? "GARAGE" : "ENTRY", !!game.roundExit);
@@ -10182,10 +10191,35 @@
       ctx.restore();
     }
 
+    function drawElectricSplitTread(centerY, offset, accent) {
+      const x = -ELECTRIC_SPLIT_HALF_LENGTH;
+      const y = centerY - ELECTRIC_SPLIT_HALF_WIDTH;
+      const w = ELECTRIC_SPLIT_HALF_LENGTH * 2;
+      const h = ELECTRIC_SPLIT_HALF_WIDTH * 2;
+      ctx.save();
+      ctx.fillStyle = "#172033";
+      roundRect(x, y, w, h, 13); ctx.fill();
+      ctx.fillStyle = accent;
+      roundRect(x + 5, y + 5, w - 10, h - 10, 9); ctx.fill();
+      ctx.beginPath();
+      roundRect(x + 2, y + 2, w - 4, h - 4, 11);
+      ctx.clip();
+      drawTopDownTreadPads(x + 7, y + 5, w - 14, h - 10, offset * .85, 12, 8, "#9fb0c3", "#d7e1ed");
+      ctx.fillStyle = "rgba(20,33,61,.32)";
+      ctx.fillRect(x + 8, centerY - 2, w - 16, 4);
+      ctx.restore();
+    }
+
     function drawElectricTracks(tank) {
-      const separation = tank.electricSplitTime > 0 ? 54 : 27;
-      drawTread(-30, -separation - 7, tank.trackOffset, tank.trackColor);
-      drawTread(-30, separation - 7, tank.trackOffset, tank.trackColor);
+      const split = electricSplitActive(tank);
+      const separation = split ? ELECTRIC_SPLIT_SEPARATION : 27;
+      if (split) {
+        drawElectricSplitTread(-separation, tank.trackOffset, tank.trackColor);
+        drawElectricSplitTread(separation, tank.trackOffset, tank.trackColor);
+      } else {
+        drawTread(-30, -separation - 7, tank.trackOffset, tank.trackColor);
+        drawTread(-30, separation - 7, tank.trackOffset, tank.trackColor);
+      }
       if (tank.electricCapturedId) return;
       ctx.save();
       ctx.strokeStyle = "#d7fdff";
@@ -10212,16 +10246,84 @@
     }
 
     function drawElectricSplitHull(tank) {
-      const separation = 54;
+      const separation = ELECTRIC_SPLIT_SEPARATION;
       for (const side of [-1, 1]) {
         ctx.fillStyle = tank.bodyColor;
-        roundRect(-24, side * separation - 18, 48, 36, 7);
+        roundRect(-35, side * separation - 17, 70, 34, 8);
         ctx.fill();
         ctx.fillStyle = shade(tank.bodyColor, -.22);
-        ctx.fillRect(-24, side * separation - 18, 8, 36);
-        ctx.fillRect(16, side * separation - 18, 8, 36);
+        ctx.fillRect(-35, side * separation - 17, 9, 34);
+        ctx.fillRect(26, side * separation - 17, 9, 34);
         ctx.fillStyle = "rgba(255,255,255,.22)";
-        ctx.fillRect(-10, side * separation - 13, 20, 6);
+        ctx.fillRect(-18, side * separation - 12, 36, 6);
+      }
+    }
+
+    function drawElectricSplitArmor(tank) {
+      if (tank.armorLevel <= 0) return;
+      const visibleArmor = Math.min(3, tank.armorLevel);
+      const positions = visibleArmor === 1 ? [0] : visibleArmor === 2 ? [-13, 13] : [-22, 0, 22];
+      ctx.fillStyle = "#dbe4ee";
+      ctx.strokeStyle = "#8093a8";
+      ctx.lineWidth = 2;
+      for (const side of [-1, 1]) {
+        for (const x of positions) {
+          roundRect(x - 5, side * ELECTRIC_SPLIT_SEPARATION - 16, 10, 32, 3);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+
+    function drawElectricSplitWeapons(tank) {
+      const separation = ELECTRIC_SPLIT_SEPARATION;
+      const localTurretAngle = tank.turretAngle - tank.bodyAngle;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(0, side * separation);
+        ctx.rotate(localTurretAngle);
+        if (tank.gunStyle === "himars") {
+          ctx.fillStyle = shade(tank.topColor, -.3);
+          roundRect(-13, -15, 34, 30, 6);
+          ctx.fill();
+          ctx.fillStyle = shade(tank.topColor, -.06);
+          roundRect(-9, -12, 26, 24, 4);
+          ctx.fill();
+          for (const y of [-7, 0, 7]) {
+            ctx.fillStyle = "#101923";
+            ctx.beginPath();
+            ctx.arc(7, y, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#8d41c7";
+            ctx.beginPath();
+            ctx.arc(7, y, 1.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          ctx.fillStyle = shade(tank.topColor, -.16);
+          const barrelLength = tank.gunStyle === "laser" ? 39 : tank.gunStyle === "cannon" ? 37 : 32;
+          const barrelHeight = tank.gunStyle === "cannon" ? 13 : 9;
+          roundRect(-2, -barrelHeight / 2, barrelLength, barrelHeight, 4);
+          ctx.fill();
+          if (tank.gunStyle === "laser") {
+            ctx.fillStyle = tank.laserTime > 0 ? "#69e7ff" : "#2ec4b6";
+            roundRect(7, -2.5, barrelLength - 11, 5, 2.5);
+            ctx.fill();
+          }
+          ctx.fillStyle = shade(tank.topColor, -.06);
+          ctx.beginPath();
+          ctx.arc(0, 0, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = shade(tank.topColor, -.3);
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          if (tank.rocketLevel > 0) {
+            ctx.fillStyle = tank.rocketReload <= 0 ? "#ff9f1c" : "#8093a8";
+            roundRect(4, side < 0 ? 7 : -13, 25, 7, 3);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
       }
     }
 
@@ -10236,13 +10338,23 @@
       }
       const bodyStyle = tank.bodyStyle || tank.tankStyle;
       const visualScale = tank.visualScale || 1;
+      const splitElectric = electricSplitActive(tank);
       if (game.mode !== "blueRoom") {
         ctx.save();
-        ctx.translate(tank.x, tank.y + tank.r * .4 * visualScale);
+        ctx.translate(tank.x, tank.y);
+        ctx.rotate(tank.bodyAngle);
+        ctx.scale(visualScale, visualScale);
         ctx.fillStyle = "rgba(20,33,61,.22)";
-        ctx.beginPath();
-        ctx.arc(0, 0, tank.r * .92 * visualScale, 0, Math.PI * 2);
-        ctx.fill();
+        if (splitElectric) {
+          for (const side of [-1, 1]) {
+            roundRect(-ELECTRIC_SPLIT_HALF_LENGTH, side * ELECTRIC_SPLIT_SEPARATION - ELECTRIC_SPLIT_HALF_WIDTH, ELECTRIC_SPLIT_HALF_LENGTH * 2, ELECTRIC_SPLIT_HALF_WIDTH * 2, 14);
+            ctx.fill();
+          }
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, tank.r * .4, tank.r * .92, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
       ctx.save();
@@ -10277,8 +10389,12 @@
       }
       if (tank.tankStyle === "float") {
         drawFloatHull(tank.bodyColor);
-      } else if (tank.tankStyle === "electric" && tank.electricSplitTime > 0) {
+      } else if (tank.tankStyle === "electric" && splitElectric) {
         drawElectricSplitHull(tank);
+        drawElectricSplitArmor(tank);
+        drawElectricSplitWeapons(tank);
+        ctx.restore();
+        return;
       } else {
         ctx.fillStyle = tank.bodyColor;
         roundRect(bodyStyle === "heavy" ? -30 : -24, bodyStyle === "heavy" ? -23 : -20, bodyStyle === "heavy" ? 60 : 48, bodyStyle === "heavy" ? 46 : 40, 7);
@@ -11411,7 +11527,7 @@
         return;
       }
       if (tank.electricSplitTime > 0) return;
-      tank.electricSplitTime = tank.electricSplitTotal || 30;
+      tank.electricSplitTime = tank.electricSplitTotal || ELECTRIC_SPLIT_DURATION;
       tank.electricSplitVictims.clear();
       burst(tank.x, tank.y, "#69e7ff", 24, 240);
       playTone(130, .2, "sawtooth", .11);
