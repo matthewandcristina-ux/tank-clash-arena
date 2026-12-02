@@ -1505,12 +1505,22 @@
     .playgroundFoot { height: 110px; display: grid; place-items: start center; }
     #playgroundGrab { pointer-events: auto; align-self: end; margin-bottom: 12px; }
     #touchLayer.playgroundControls .controlZone.p1 :is(.dualStick, .fire)::before { color: #fff7df; }
+    #touchLayer.playgroundControls.playgroundCargoOnly .controlZone.p1 .fire { display: none; }
     .playgroundLevels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
     .playgroundLevels button { min-height: 42px; padding: 6px; text-transform: none; }
     .playgroundLevels button:disabled { opacity: .55; cursor: default; }
     .playgroundLevels button[aria-current="true"] { outline: 3px solid #2ec4b6; outline-offset: 1px; }
+    .playgroundCourses { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .playgroundCourses button[aria-pressed="true"] { background: #246b65; }
     #playgroundExitForm { display: grid; gap: 8px; }
     #playgroundExitForm .promoResult { margin: 0; }
+    #playgroundSettings, #playgroundExit { background: #fff; }
+    #playgroundSettings .menuPanel, #playgroundExit .menuPanel {
+      background: #fff;
+      border: 0;
+      box-shadow: none;
+    }
+    .playgroundSettingsRow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 14px; }
     @media (max-width: 580px) {
       .playgroundHeader { grid-template-columns: minmax(0, 1fr); }
       .playgroundButtons { grid-row: 1; }
@@ -1677,6 +1687,7 @@
     <section class="menuPanel">
       <h1 class="brand">Playground</h1>
       <p id="playgroundLevelMessage" class="tagline"></p>
+      <div id="playgroundCourseList" class="playgroundCourses" aria-label="Playground sets"></div>
       <div id="playgroundLevelList" class="playgroundLevels"></div>
       <button class="smallButton" data-playground="resume" type="button">Resume</button>
       <button class="smallButton alt" data-playground="restart" type="button">Restart Level</button>
@@ -1686,7 +1697,10 @@
   <div id="playgroundSettings" class="screen">
     <section class="menuPanel">
       <h1 class="brand">Settings</h1>
-      <p><button id="playgroundSound" class="smallButton" data-playground="sound" type="button">Sound On</button></p>
+      <div class="playgroundSettingsRow">
+        <button id="playgroundSound" class="smallButton" data-playground="sound" type="button">Sound On</button>
+        <button class="smallButton" data-playground="exit" type="button">Passcode</button>
+      </div>
       <button class="smallButton" data-playground="resume" type="button">Resume</button>
       <button class="smallButton alt" data-playground="exit" type="button">Back</button>
     </section>
@@ -3674,9 +3688,10 @@
       startGame("blueRoom", 1, []);
     }
 
-    const PLAYGROUND_KEY = "tank-clash-playground-v1";
+    const PLAYGROUND_KEY = "tank-clash-playground-campaign-v1";
     const PLAYGROUND_SIZE = { w: 1120, h: 660 };
-    const playgroundProgress = loadPlaygroundProgress();
+    const PLAYGROUND_SET_SIZE = 10;
+    const PLAYGROUND_COURSES = ["Cargo", "Target Range", "Timing", "Moving Walls", "Signal Chains"];
 
     function playgroundWall(x, y, w, h) { return { x, y, w, h }; }
     function playgroundPartition(x, top, bottom) {
@@ -3687,7 +3702,7 @@
     function playgroundGate(x, top, bottom, ...requires) { return { ...playgroundWall(x, top, 34, bottom - top), requires }; }
     function playgroundCrate(x, y) { return { x, y }; }
 
-    const playgroundLevels = [
+    const playgroundIntro = [
       {
         title: "Heavy Lifting", objective: "Grab a crate, tow it onto A, then drop it. Drive to the green exit.",
         plates: [playgroundPlate("A", 320, 330)], crates: [playgroundCrate(250, 190)],
@@ -3699,74 +3714,90 @@
         crates: [playgroundCrate(235, 150), playgroundCrate(235, 510)],
         walls: [...playgroundPartition(610, 260, 400), playgroundWall(290, 274, 170, 112)],
         gates: [playgroundGate(610, 260, 400, "A", "B")], goal: ["A", "B"]
-      },
-      {
-        title: "Find the Angle", objective: "Shoot relay A from a clear angle. Tap to aim, or use the arrow keys.",
-        relays: [playgroundRelay("A", 470, 146)],
-        walls: [...playgroundPartition(600, 240, 420), playgroundWall(312, 190, 190, 175)],
-        gates: [playgroundGate(600, 240, 420, "A")], goal: ["A"]
-      },
-      {
-        title: "Borrowed Time", objective: "Drive onto A to charge the gate. Find the short route before it closes.",
-        plates: [playgroundPlate("A", 360, 170, "timer", 2.6)],
-        walls: [...playgroundPartition(650, 220, 405), playgroundWall(445, 93, 76, 212)],
-        gates: [playgroundGate(650, 220, 405, "A")]
-      },
-      {
-        title: "The Sliding Wall", objective: "Tow the crate through the moving opening. Drop it on A on the other side.",
-        plates: [playgroundPlate("A", 795, 330)], crates: [playgroundCrate(228, 330)],
-        walls: [...playgroundPartition(460, 132, 528), ...playgroundPartition(920, 240, 420)],
-        movers: [{ ...playgroundWall(460, 132, 34, 206), axis: "y", travel: 190, period: 4.6 }],
-        gates: [playgroundGate(920, 240, 420, "A")], goal: ["A"]
-      },
-      {
-        title: "Signal Chain", objective: "Shoot relays 1, 2, and 3 in order. Hitting an unlit relay out of order resets the chain.",
-        relays: [playgroundRelay("1", 385, 155, "ordered"), playgroundRelay("2", 595, 492, "ordered"), playgroundRelay("3", 920, 170, "ordered")],
-        walls: [...playgroundPartition(460, 240, 420), ...playgroundPartition(745, 220, 420)],
-        gates: [playgroundGate(460, 240, 420, "1"), playgroundGate(745, 220, 420, "2")], goal: ["1", "2", "3"]
-      },
-      {
-        title: "Leave a Key Behind", objective: "Drop a crate on A to lock it on. Then tow the spare crate through to B.",
-        plates: [playgroundPlate("A", 355, 175, "latch"), playgroundPlate("B", 755, 480)],
-        crates: [playgroundCrate(225, 160), playgroundCrate(225, 495)],
-        walls: [...playgroundPartition(520, 310, 500), ...playgroundPartition(895, 240, 420)],
-        gates: [playgroundGate(520, 310, 500, "A"), playgroundGate(895, 240, 420, "B")], goal: ["A", "B"]
-      },
-      {
-        title: "Catch the Window", objective: "Charge A and time your crossing past the moving block. Shoot B on the far side.",
-        plates: [playgroundPlate("A", 440, 330, "timer", 3.2)],
-        relays: [playgroundRelay("B", 925, 168)],
-        walls: playgroundPartition(602, 180, 480),
-        movers: [{ ...playgroundWall(692, 180, 50, 124), axis: "y", travel: 176, period: 2.9 }],
-        gates: [playgroundGate(602, 180, 480, "A")], goal: ["B"]
-      },
-      {
-        title: "Reverse the Flow", objective: "Shoot S to swap which lane is open. Light both route relays, A and B.",
-        relays: [playgroundRelay("S", 366, 330, "flip"), playgroundRelay("A", 735, 156), playgroundRelay("B", 735, 504)],
-        walls: [
-          playgroundWall(528, 0, 34, 94), playgroundWall(528, 240, 34, 180), playgroundWall(528, 566, 34, 94),
-          playgroundWall(562, 240, 288, 180), ...playgroundPartition(850, 94, 240)
-        ],
-        gates: [playgroundGate(528, 94, 240, "!S"), playgroundGate(528, 420, 566, "S"), playgroundGate(850, 94, 240, "A", "B")],
-        goal: ["A", "B"]
-      },
-      {
-        title: "The Grand Circuit", objective: "Latch A, tow a spare crate to B, then shoot 1 and 2 in order to finish.",
-        crates: [playgroundCrate(220, 170), playgroundCrate(220, 505)],
-        plates: [playgroundPlate("A", 350, 153, "latch"), playgroundPlate("B", 685, 488)],
-        relays: [playgroundRelay("1", 701, 146, "ordered"), playgroundRelay("2", 976, 155, "ordered")],
-        walls: [...playgroundPartition(455, 166, 508), ...playgroundPartition(813, 245, 415)],
-        gates: [playgroundGate(455, 166, 508, "A"), playgroundGate(813, 245, 415, "B", "1")],
-        movers: [{ ...playgroundWall(514, 166, 44, 148), axis: "y", travel: 194, period: 4.2 }], goal: ["A", "B", "1", "2"]
       }
     ];
 
+    const playgroundStagePlans = [
+      ["First Steps", [1], [1], 176],
+      ["Cross Check", [1], [0], 170],
+      ["Switchback", [1, 1], [2, 0], 162],
+      ["Split Decision", [2, 1], [1, 2], 154],
+      ["Side Haul", [1, 2], [0, 2], 146],
+      ["Double Back", [2, 2], [2, 1], 138],
+      ["Three Turns", [1, 2, 1], [0, 2, 1], 130],
+      ["Long Haul", [2, 1, 2], [2, 0, 2], 122],
+      ["Tight Corners", [2, 2, 1], [2, 1, 0], 114],
+      ["Final Circuit", [2, 2, 2], [2, 0, 2], 106]
+    ];
+    const playgroundLevels = PLAYGROUND_COURSES.flatMap((course, set) =>
+      playgroundStagePlans.map((plan, stage) => set === 0 && stage < playgroundIntro.length
+        ? playgroundIntro[stage] : buildPlaygroundStage(course, set, stage, plan)));
+    const playgroundProgress = loadPlaygroundProgress();
+
+    function buildPlaygroundStage(course, set, stage, [name, crateCounts, exits, opening]) {
+      const room = { title: `${course}: ${name}`, crates: [], plates: [], relays: [], walls: [], gates: [], movers: [] };
+      const lanes = [150, 330, 510];
+      let relayNumber = 0;
+      for (let i = 0; i < crateCounts.length; i++) {
+        const left = 45 + i * 414, right = left + 380;
+        const lane = (exits[i] + set) % lanes.length;
+        const gateY = lanes[lane];
+        const top = gateY - opening / 2, bottom = gateY + opening / 2;
+        const requires = [];
+        const cargoLane = (lane + (stage % 2 ? 1 : 2)) % lanes.length;
+        for (let n = 0; n < crateCounts[i]; n++) {
+          const source = (cargoLane + n) % lanes.length;
+          const crossed = stage >= 2 && n === 0;
+          const target = crossed ? (cargoLane + 2) % lanes.length : source;
+          const key = String.fromCharCode(65 + room.crates.length);
+          room.crates.push(playgroundCrate(left + 119, lanes[source]));
+          room.plates.push(playgroundPlate(key, left + 215, lanes[target], stage >= 6 && n === 0 ? "latch" : "weight"));
+          requires.push(key);
+        }
+        const addTimedGate = set >= 2 && (i === crateCounts.length - 1 || stage >= 6);
+        const addMovingWall = set >= 3 && (i === crateCounts.length - 1 || stage >= 5);
+        if (stage >= 2) {
+          for (const y of stage >= 7 ? [224, 414] : [(stage + i) % 2 ? 414 : 224]) {
+            room.walls.push(playgroundWall(left + 101, y, stage >= 5 ? 145 : 110, 32));
+          }
+        }
+        if (set >= 1 && (i === 0 || stage >= 3 || set >= 4)) {
+          const numberOfTargets = 1 + (set >= 4 || stage >= 7 ? 1 : 0);
+          for (let n = 0; n < numberOfTargets; n++) {
+            const key = String(++relayNumber);
+            const y = (stage + i + n) % 2 === 0 ? 94 : 566;
+            room.relays.push({ ...playgroundRelay(key, left + 220, y, set >= 4 ? "ordered" : "signal"), group: i });
+            requires.push(key);
+          }
+        }
+        if (addTimedGate) {
+          const key = `T${i + 1}`;
+          const offset = (gateY < 330 || (gateY === 330 && i % 2 === 0)) ? 1 : -1;
+          room.plates.push(playgroundPlate(key, right - 102, gateY + offset * (80 + stage * 3), "timer", 2.35 - stage * .06));
+          requires.push(key);
+        }
+        if (addMovingWall) {
+          room.movers.push({
+            ...playgroundWall(right - 42, gateY - 30, 34, 72 + stage * 2),
+            axis: "y", travel: (gateY <= 330 ? 1 : -1) * 142, period: 4.2 - stage * .09
+          });
+        }
+        room.walls.push(...playgroundPartition(right, top, bottom));
+        room.gates.push(playgroundGate(right, top, bottom, ...requires));
+      }
+      const lastGate = room.gates[room.gates.length - 1];
+      room.width = Math.max(PLAYGROUND_SIZE.w, lastGate.x + 190);
+      room.exit = { x: room.width - 126, y: lastGate.y + lastGate.h / 2 };
+      return room;
+    }
+
     function loadPlaygroundProgress() {
       try {
-        const saved = JSON.parse(localStorage.getItem(PLAYGROUND_KEY)) || {};
+        const campaign = localStorage.getItem(PLAYGROUND_KEY);
+        const saved = JSON.parse(campaign || localStorage.getItem("tank-clash-playground-v1")) || {};
         return {
           hatch: saved.hatch === true,
-          cleared: clamp(Math.floor(Number(saved.cleared) || 0), 0, 10)
+          cleared: clamp(Math.floor(Number(saved.cleared) || 0), 0, campaign ? playgroundLevels.length : playgroundIntro.length)
         };
       } catch { return { hatch: false, cleared: 0 }; }
     }
@@ -3833,7 +3864,7 @@
     }
 
     const playgroundUi = Object.fromEntries([
-      "Stage", "Title", "Grab", "LevelMessage",
+      "Stage", "Title", "Grab", "LevelMessage", "CourseList",
       "LevelList", "Sound", "ExitCode", "ExitResult"
     ].map((name) => [name, document.getElementById("playground" + name)]));
 
@@ -3847,7 +3878,7 @@
       if (!Number.isInteger(index) || index < 0 || index >= playgroundLevels.length || index > playgroundProgress.cleared) return;
       const level = playgroundLevels[index];
       clearPlaygroundInput();
-      Object.assign(WORLD, PLAYGROUND_SIZE);
+      Object.assign(WORLD, PLAYGROUND_SIZE, { w: level.width || PLAYGROUND_SIZE.w });
       Object.assign(game, {
         mode: "playground", arenaMap: "classic", level: index + 1,
         tanks: [], bullets: [], particles: [], trackMarks: [], wrecks: [],
@@ -3857,18 +3888,16 @@
       });
       const tank = makeTank({
         id: "playground-tank", controller: "human", playerIndex: 0, team: "players",
-        x: 145, y: 330, speed: 208, hp: 100, maxHp: 100, color: "#288174", accuracyTraining: 3
+        x: level.width ? 111 : 145, y: 330, speed: 208, hp: 100, maxHp: 100, color: "#288174", accuracyTraining: 3
       });
       game.tanks.push(tank);
       game.playground = {
         index, level, tank, elapsed: 0, complete: false, carrying: null,
-        exit: { x: 989, y: 330 },
+        exit: level.exit || { x: 989, y: 330 },
         signals: Object.create(null),
         crates: (level.crates || []).map((crate) => ({ ...crate })),
         plates: (level.plates || []).map((plate) => ({ ...plate, remaining: 0 })),
         relays: level.relays || [],
-        sequence: (level.relays || []).filter((relay) => relay.kind === "ordered"),
-        sequenceIndex: 0,
         gates: (level.gates || []).map((gate) => ({ ...gate, open: false })),
         movers: (level.movers || []).map((mover) => ({ ...mover, base: mover[mover.axis] }))
       };
@@ -3877,6 +3906,7 @@
       playgroundUi.Grab.classList.toggle("hidden", !game.playground.crates.length);
       playgroundUi.Grab.textContent = "Grab";
       touchLayer.classList.remove("split");
+      touchLayer.classList.toggle("playgroundCargoOnly", !game.playground.relays.length);
       showScreen("playground");
     }
 
@@ -3984,12 +4014,11 @@
       if (relay.kind === "flip") {
         room.signals[relay.id] = !room.signals[relay.id];
       } else if (relay.kind === "ordered") {
-        if (relay === room.sequence[room.sequenceIndex]) {
-          room.sequenceIndex++;
+        const sequence = room.relays.filter((item) => item.kind === "ordered" && item.group === relay.group);
+        if (relay === sequence.find((item) => !room.signals[item.id])) {
           room.signals[relay.id] = true;
         } else if (!room.signals[relay.id]) {
-          room.sequenceIndex = 0;
-          for (const item of room.sequence) room.signals[item.id] = false;
+          for (const item of sequence) room.signals[item.id] = false;
         }
       } else {
         room.signals[relay.id] = true;
@@ -4042,7 +4071,7 @@
         tank.turretAngle = Math.atan2(move.y, move.x);
       }
       tank.reload = Math.max(0, tank.reload - dt);
-      if (input[0].firing || keyboardFire) fire(tank);
+      if (room.relays.length && (input[0].firing || keyboardFire)) fire(tank);
       updatePlaygroundShots(room, dt);
       updatePlaygroundDevices(room, 0);
       updateTrackMarks(dt);
@@ -4060,14 +4089,25 @@
     function openPlaygroundSelect() {
       const room = game.playground;
       clearPlaygroundInput();
-      playgroundUi.LevelMessage.textContent = room.complete
-        ? (room.index === playgroundLevels.length - 1 ? "All ten Playground levels cleared." : `Level ${room.index + 1} cleared. Choose your next challenge.`)
-        : `${playgroundProgress.cleared} / ${playgroundLevels.length} levels cleared`;
-      playgroundUi.LevelList.innerHTML = playgroundLevels.map((level, index) => {
-        const label = index < playgroundProgress.cleared ? "Cleared" : index > playgroundProgress.cleared ? "Locked" : "Ready";
-        return `<button class="smallButton" type="button" data-playground-level="${index}"${label === "Locked" ? " disabled" : ""} aria-current="${index === room.index}">${index + 1}. ${level.title}<br><small>${label}</small></button>`;
-      }).join("");
+      const next = Math.min(playgroundLevels.length - 1, room.index + (room.complete ? 1 : 0));
+      renderPlaygroundCourse(Math.floor(next / PLAYGROUND_SET_SIZE));
       showScreen("playgroundSelect");
+    }
+
+    function renderPlaygroundCourse(set) {
+      const room = game.playground;
+      const start = set * PLAYGROUND_SET_SIZE;
+      playgroundUi.LevelMessage.textContent = room.complete
+        ? (room.index === playgroundLevels.length - 1 ? "Playground complete." : `${room.level.title} cleared`)
+        : `${PLAYGROUND_COURSES[set]} / ${clamp(playgroundProgress.cleared - start, 0, PLAYGROUND_SET_SIZE)} of ${PLAYGROUND_SET_SIZE} cleared`;
+      playgroundUi.CourseList.innerHTML = PLAYGROUND_COURSES.map((course, index) =>
+        `<button class="smallButton" type="button" data-playground-course="${index}" aria-pressed="${index === set}">${course}</button>`).join("");
+      playgroundUi.LevelList.innerHTML = playgroundLevels.slice(start, start + PLAYGROUND_SET_SIZE).map((level, stage) => {
+        const index = start + stage;
+        const label = index < playgroundProgress.cleared ? "Cleared" : index > playgroundProgress.cleared ? "Locked" : "Ready";
+        const title = level.title.split(": ").pop();
+        return `<button class="smallButton" type="button" data-playground-level="${index}"${label === "Locked" ? " disabled" : ""} aria-current="${index === room.index}">${stage + 1}. ${title}<br><small>${label}</small></button>`;
+      }).join("");
     }
 
     function openPlaygroundSettings() {
@@ -4079,6 +4119,10 @@
     document.getElementById("playgroundGrab").addEventListener("click", togglePlaygroundGrab);
     document.getElementById("playgroundSettingsButton").addEventListener("click", openPlaygroundSettings);
     document.getElementById("playgroundLevelsButton").addEventListener("click", openPlaygroundSelect);
+    playgroundUi.CourseList.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-playground-course]");
+      if (button) renderPlaygroundCourse(Number(button.dataset.playgroundCourse));
+    });
     playgroundUi.LevelList.addEventListener("click", (event) => {
       const button = event.target.closest("button[data-playground-level]");
       if (button) enterPlaygroundLevel(Number(button.dataset.playgroundLevel));
@@ -4139,10 +4183,6 @@
     }
 
     function drawPlaygroundGate(gate) {
-      if (!gate.open) {
-        drawObstacle(gate);
-        return;
-      }
       ctx.fillStyle = "#58717a";
       ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
       ctx.fillStyle = "#91aab0";
@@ -4152,6 +4192,19 @@
       for (let y = gate.y + 38; y < gate.y + gate.h - 5; y += 38) {
         ctx.beginPath(); ctx.moveTo(gate.x + 5, y); ctx.lineTo(gate.x + gate.w - 5, y); ctx.stroke();
       }
+    }
+
+    function drawPlaygroundWalls(room) {
+      const rim = 44;
+      ctx.fillStyle = "#385664";
+      ctx.beginPath();
+      ctx.rect(0, 0, WORLD.w, rim);
+      ctx.rect(0, WORLD.h - rim, WORLD.w, rim);
+      ctx.rect(0, rim, rim, WORLD.h - rim * 2);
+      ctx.rect(WORLD.w - rim, rim, rim, WORLD.h - rim * 2);
+      for (const wall of room.level.walls) ctx.rect(wall.x, wall.y, wall.w, wall.h);
+      for (const gate of room.gates) if (!gate.open) ctx.rect(gate.x, gate.y, gate.w, gate.h);
+      ctx.fill();
     }
 
     function drawPlaygroundExit(exit, open) {
@@ -4178,23 +4231,16 @@
       ctx.translate(view.x, view.y); ctx.scale(view.scale, view.scale);
       ctx.beginPath(); ctx.rect(0, 0, WORLD.w, WORLD.h); ctx.clip();
       drawGarageFloor(WORLD);
-      for (let x = 0; x < WORLD.w; x += 80) {
-        drawGarageWallBlock(x, 0, 78, 40); drawGarageWallBlock(x, WORLD.h - 40, 78, 40);
-      }
-      for (let y = 40; y < WORLD.h - 40; y += 80) {
-        const h = Math.min(78, WORLD.h - 40 - y);
-        drawGarageWallBlock(0, y, 40, h); drawGarageWallBlock(WORLD.w - 40, y, 40, h);
-      }
+      for (const gate of room.gates) if (gate.open) drawPlaygroundGate(gate);
       drawTrackMarks();
-      for (const wall of room.level.walls) drawObstacle(wall);
+      drawPlaygroundWalls(room);
       for (const mover of room.movers) {
         ctx.strokeStyle = "#29454c"; ctx.lineWidth = 6; ctx.setLineDash([12, 10]);
-        ctx.beginPath(); ctx.moveTo(mover.x + mover.w / 2, mover.base); ctx.lineTo(mover.x + mover.w / 2, mover.base + mover.travel + mover.h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(mover.x + mover.w / 2, Math.min(mover.base, mover.base + mover.travel)); ctx.lineTo(mover.x + mover.w / 2, Math.max(mover.base, mover.base + mover.travel) + mover.h); ctx.stroke();
         ctx.setLineDash([]);
         drawObstacle(mover);
         ctx.fillStyle = "#ffd18b"; ctx.fillRect(mover.x + 10, mover.y + 10, mover.w - 20, 8);
       }
-      for (const gate of room.gates) drawPlaygroundGate(gate);
       for (const plate of room.plates) drawPlaygroundMarker(plate.x, plate.y, 34, plate.id, room.signals[plate.id]);
       for (const relay of room.relays) {
         ctx.fillStyle = "#d4e9e7"; ctx.fillRect(relay.x - 26, relay.y - 26, 52, 52);
