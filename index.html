@@ -1122,7 +1122,8 @@
     }
 
     .stick,
-    .fire {
+    .fire,
+    .playgroundGrab {
       position: relative;
       width: 92px;
       height: 92px;
@@ -1334,7 +1335,7 @@
       font-size: .68rem;
     }
 
-    .fire {
+    .fire, .playgroundGrab {
       --laser-fill: 0deg;
       width: 76px;
       height: 76px;
@@ -1453,7 +1454,7 @@
         font-size: .47rem;
       }
 
-      .fire {
+      .fire, .playgroundGrab {
         width: 64px;
         height: 64px;
       }
@@ -1476,14 +1477,12 @@
     }
     #playgroundUi {
       pointer-events: none;
-      flex-direction: column;
-      align-items: stretch;
-      justify-content: space-between;
-      gap: 8px;
+      align-items: flex-start;
       color: #fff7df;
     }
 
     .playgroundHeader {
+      width: 100%;
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 8px 12px;
@@ -1501,9 +1500,18 @@
     .playgroundHeading { display: grid; gap: 3px; }
     .playgroundButtons { display: flex; gap: 6px; pointer-events: auto; }
     .playgroundButtons button { min-height: 38px; padding: 6px 10px; }
-    #playgroundStage { flex: 1; min-height: 0; }
-    .playgroundFoot { height: 110px; display: grid; place-items: start center; }
-    #playgroundGrab { pointer-events: auto; align-self: end; margin-bottom: 12px; }
+    .playgroundGrab {
+      position: fixed;
+      right: calc(max(18px, env(safe-area-inset-right)) + 88px);
+      bottom: max(18px, env(safe-area-inset-bottom));
+      background: #2d6ccf;
+      font-size: .85rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .playgroundGrab.solo { right: max(18px, env(safe-area-inset-right)); }
     #touchLayer.playgroundControls .controlZone.p1 :is(.dualStick, .fire)::before { color: #fff7df; }
     #touchLayer.playgroundControls.playgroundCargoOnly .controlZone.p1 .fire { display: none; }
     .playgroundLevels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
@@ -1524,13 +1532,12 @@
     @media (max-width: 580px) {
       .playgroundHeader { grid-template-columns: minmax(0, 1fr); }
       .playgroundButtons { grid-row: 1; }
-      .playgroundFoot { height: 98px; }
-      #playgroundGrab { align-self: start; margin: 0; }
+    }
+    @media (max-width: 740px) {
+      .playgroundGrab:not(.solo) { right: calc(max(18px, env(safe-area-inset-right)) + 76px); }
     }
     @media (max-height: 540px) and (orientation: landscape) {
-      .playgroundFoot { height: 62px; }
       .playgroundHeading { padding: 4px 8px; }
-      #playgroundGrab { margin-bottom: 0; }
     }
 
     #garageUi {
@@ -1677,10 +1684,7 @@
         <button id="playgroundSettingsButton" class="smallButton" type="button">Settings</button>
       </div>
     </header>
-    <div id="playgroundStage"></div>
-    <div class="playgroundFoot">
-      <button id="playgroundGrab" class="smallButton" type="button" title="Grab or drop cargo (E)">Grab</button>
-    </div>
+    <button id="playgroundGrab" class="playgroundGrab" type="button" title="Grab or drop cargo (E)">Grab</button>
   </div>
 
   <div id="playgroundSelect" class="screen">
@@ -3690,6 +3694,7 @@
 
     const PLAYGROUND_KEY = "tank-clash-playground-campaign-v1";
     const PLAYGROUND_SIZE = { w: 1120, h: 660 };
+    const PLAYGROUND_WALL_COLOR = "#385664";
     const PLAYGROUND_SET_SIZE = 10;
     const PLAYGROUND_COURSES = ["Cargo", "Target Range", "Timing", "Moving Walls", "Signal Chains"];
 
@@ -3864,7 +3869,7 @@
     }
 
     const playgroundUi = Object.fromEntries([
-      "Stage", "Title", "Grab", "LevelMessage", "CourseList",
+      "Title", "Grab", "LevelMessage", "CourseList",
       "LevelList", "Sound", "ExitCode", "ExitResult"
     ].map((name) => [name, document.getElementById("playground" + name)]));
 
@@ -3904,6 +3909,7 @@
       updatePlaygroundDevices(game.playground, 0);
       playgroundUi.Title.textContent = level.title;
       playgroundUi.Grab.classList.toggle("hidden", !game.playground.crates.length);
+      playgroundUi.Grab.classList.toggle("solo", !game.playground.relays.length);
       playgroundUi.Grab.textContent = "Grab";
       touchLayer.classList.remove("split");
       touchLayer.classList.toggle("playgroundCargoOnly", !game.playground.relays.length);
@@ -4160,9 +4166,11 @@
     });
 
     function playgroundView() {
-      const rect = playgroundUi.Stage.getBoundingClientRect();
-      const scale = Math.max(.001, Math.min(rect.width / WORLD.w, rect.height / WORLD.h));
-      return { x: rect.left + (rect.width - WORLD.w * scale) / 2, y: rect.top + (rect.height - WORLD.h * scale) / 2, scale };
+      // Leave room for the action buttons beside low exits in short landscape windows.
+      const rightInset = innerHeight < 480 && innerWidth > innerHeight ? Math.min(150, innerWidth * .23) : 0;
+      const width = innerWidth - rightInset;
+      const scale = Math.max(.001, Math.min(width / WORLD.w, innerHeight / WORLD.h));
+      return { x: (width - WORLD.w * scale) / 2, y: (innerHeight - WORLD.h * scale) / 2, scale };
     }
 
     canvas.addEventListener("pointerdown", (event) => {
@@ -4196,7 +4204,7 @@
 
     function drawPlaygroundWalls(room) {
       const rim = 44;
-      ctx.fillStyle = "#385664";
+      ctx.fillStyle = PLAYGROUND_WALL_COLOR;
       ctx.beginPath();
       ctx.rect(0, 0, WORLD.w, rim);
       ctx.rect(0, WORLD.h - rim, WORLD.w, rim);
@@ -4226,7 +4234,7 @@
 
     function drawPlayground() {
       const room = game.playground, view = playgroundView();
-      ctx.fillStyle = "#172c36"; ctx.fillRect(0, 0, innerWidth, innerHeight);
+      ctx.fillStyle = PLAYGROUND_WALL_COLOR; ctx.fillRect(0, 0, innerWidth, innerHeight);
       ctx.save();
       ctx.translate(view.x, view.y); ctx.scale(view.scale, view.scale);
       ctx.beginPath(); ctx.rect(0, 0, WORLD.w, WORLD.h); ctx.clip();
