@@ -1490,7 +1490,7 @@
       align-items: start;
     }
 
-    .playgroundHeading, .playgroundStatus {
+    .playgroundHeading {
       justify-self: start;
       background: #203745;
       border: 2px solid #69d9e8;
@@ -1499,12 +1499,8 @@
     }
 
     .playgroundHeading { display: grid; gap: 3px; }
-    .playgroundHeading small { color: #a9eeee; font-weight: 800; }
-    .playgroundHeading span, .playgroundStatus { font-size: .85rem; }
     .playgroundButtons { display: flex; gap: 6px; pointer-events: auto; }
     .playgroundButtons button { min-height: 38px; padding: 6px 10px; }
-    .playgroundStatus { grid-column: 1 / -1; margin: 0; min-height: 38px; }
-    .playgroundStatus:empty { visibility: hidden; }
     #playgroundStage { flex: 1; min-height: 0; }
     .playgroundFoot { height: 110px; display: grid; place-items: start center; }
     #playgroundGrab { pointer-events: auto; align-self: end; margin-bottom: 12px; }
@@ -1523,7 +1519,7 @@
     }
     @media (max-height: 540px) and (orientation: landscape) {
       .playgroundFoot { height: 62px; }
-      .playgroundHeading, .playgroundStatus { padding: 4px 8px; }
+      .playgroundHeading { padding: 4px 8px; }
       #playgroundGrab { margin-bottom: 0; }
     }
 
@@ -1664,15 +1660,12 @@
   <div id="playgroundUi" class="screen" aria-label="Playground">
     <header class="playgroundHeader">
       <div class="playgroundHeading">
-        <small id="playgroundLevelLabel"></small>
         <strong id="playgroundTitle"></strong>
-        <span id="playgroundObjective"></span>
       </div>
       <div class="playgroundButtons">
         <button id="playgroundLevelsButton" class="smallButton" type="button">Levels</button>
         <button id="playgroundSettingsButton" class="smallButton" type="button">Settings</button>
       </div>
-      <p id="playgroundStatus" class="playgroundStatus" role="status"></p>
     </header>
     <div id="playgroundStage"></div>
     <div class="playgroundFoot">
@@ -3832,19 +3825,15 @@
           ctx.beginPath(); ctx.moveTo(x + 22, y + 84); ctx.lineTo(x + 45, y + 72); ctx.lineTo(x + 57, y + 47); ctx.moveTo(x + 37, y + 122); ctx.lineTo(x + 26, y + 150); ctx.stroke();
         }
       }
-      for (let i = 0; i < 3; i++) {
-        ctx.fillStyle = i < hits ? "#aef19e" : "#344a53";
-        ctx.beginPath(); ctx.arc(x - 12, y + h / 2 + (i - 1) * 18, 5, 0, Math.PI * 2); ctx.fill();
-      }
       ctx.translate(x - 26, y + h / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillStyle = "#203745"; roundRect(-83, -16, 166, 23, 4); ctx.fill();
       ctx.fillStyle = "#fff7df"; ctx.textAlign = "center"; ctx.font = "900 17px system-ui";
-      ctx.fillText(open ? "PLAYGROUND" : "PLAYGROUND / RAM", 0, 1);
+      ctx.fillText("PLAYGROUND", 0, 1);
       ctx.restore();
     }
 
     const playgroundUi = Object.fromEntries([
-      "Stage", "LevelLabel", "Title", "Objective", "Status", "Grab", "LevelMessage",
+      "Stage", "Title", "Grab", "LevelMessage",
       "LevelList", "Sound", "ExitCode", "ExitResult"
     ].map((name) => [name, document.getElementById("playground" + name)]));
 
@@ -3874,7 +3863,7 @@
       game.playground = {
         index, level, tank, elapsed: 0, complete: false, carrying: null,
         exit: { x: 989, y: 330 },
-        signals: Object.create(null), feedback: "", feedbackTime: 0,
+        signals: Object.create(null),
         crates: (level.crates || []).map((crate) => ({ ...crate })),
         plates: (level.plates || []).map((plate) => ({ ...plate, remaining: 0 })),
         relays: level.relays || [],
@@ -3884,10 +3873,7 @@
         movers: (level.movers || []).map((mover) => ({ ...mover, base: mover[mover.axis] }))
       };
       updatePlaygroundDevices(game.playground, 0);
-      playgroundUi.LevelLabel.textContent = `PLAYGROUND / LEVEL ${index + 1} OF ${playgroundLevels.length}`;
       playgroundUi.Title.textContent = level.title;
-      playgroundUi.Objective.textContent = level.objective;
-      playgroundUi.Status.textContent = "";
       playgroundUi.Grab.classList.toggle("hidden", !game.playground.crates.length);
       playgroundUi.Grab.textContent = "Grab";
       touchLayer.classList.remove("split");
@@ -3938,11 +3924,6 @@
       game.obstacles = [...room.level.walls, ...room.movers, ...room.gates.filter((gate) => !gate.open)];
     }
 
-    function playgroundFeedback(text) {
-      game.playground.feedback = text;
-      game.playground.feedbackTime = 2.2;
-    }
-
     function togglePlaygroundGrab() {
       if (!playgroundScreens.playground.classList.contains("active")) return;
       const room = game.playground;
@@ -3966,7 +3947,6 @@
           range = distance;
         }
         if (room.carrying) playTone(390, .1, "triangle", .18);
-        else playgroundFeedback("Drive closer to a crate.");
       }
       playgroundUi.Grab.textContent = room.carrying ? "Drop" : "Grab";
       updatePlaygroundDevices(room, 0);
@@ -4010,7 +3990,6 @@
         } else if (!room.signals[relay.id]) {
           room.sequenceIndex = 0;
           for (const item of room.sequence) room.signals[item.id] = false;
-          playgroundFeedback("Sequence reset. Start at relay 1.");
         }
       } else {
         room.signals[relay.id] = true;
@@ -4052,7 +4031,6 @@
       const { move: keyboardMove, aim, fire: keyboardFire } = keyboardControl(0);
       const move = Math.hypot(keyboardMove.x, keyboardMove.y) ? keyboardMove : input[0].move;
       room.elapsed += dt;
-      room.feedbackTime = Math.max(0, room.feedbackTime - dt);
       updatePlaygroundDevices(room, dt);
       updatePlaygroundDrive(room, move, dt);
       if (Math.hypot(aim.x, aim.y) > .15) {
@@ -4069,9 +4047,6 @@
       updatePlaygroundDevices(room, 0);
       updateTrackMarks(dt);
       updateParticles(dt);
-      const timer = room.plates.find((plate) => plate.kind === "timer" && plate.remaining > 0);
-      const status = room.feedbackTime ? room.feedback : timer ? `Gate A: ${Math.ceil(timer.remaining)}s` : "";
-      if (playgroundUi.Status.textContent !== status) playgroundUi.Status.textContent = status;
       if (Math.hypot(room.exit.x - tank.x, room.exit.y - tank.y) > 38) return;
       if (playgroundPowered(room) && !room.complete) {
         room.complete = true;
@@ -4079,8 +4054,6 @@
         savePlaygroundProgress();
         playTone(620, .2, "triangle", .2);
         openPlaygroundSelect();
-      } else if (!playgroundPowered(room)) {
-        playgroundFeedback("The exit is locked. Finish the active objectives.");
       }
     }
 
@@ -4165,6 +4138,39 @@
       ctx.fillText(label, x, y);
     }
 
+    function drawPlaygroundGate(gate) {
+      if (!gate.open) {
+        drawObstacle(gate);
+        return;
+      }
+      ctx.fillStyle = "#58717a";
+      ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
+      ctx.fillStyle = "#91aab0";
+      ctx.fillRect(gate.x + 5, gate.y + 3, gate.w - 10, gate.h - 6);
+      ctx.strokeStyle = "#6b858d";
+      ctx.lineWidth = 2;
+      for (let y = gate.y + 38; y < gate.y + gate.h - 5; y += 38) {
+        ctx.beginPath(); ctx.moveTo(gate.x + 5, y); ctx.lineTo(gate.x + gate.w - 5, y); ctx.stroke();
+      }
+    }
+
+    function drawPlaygroundExit(exit, open) {
+      const x = exit.x, y = exit.y;
+      ctx.save();
+      ctx.fillStyle = "#243e4d";
+      roundRect(x - 45, y - 58, 110, 116, 10); ctx.fill();
+      ctx.fillStyle = "#9bb5bb";
+      roundRect(x - 37, y - 50, 96, 100, 6); ctx.fill();
+      ctx.fillStyle = open ? "#09141c" : "#46636e";
+      roundRect(x - 28, y - 41, 79, 82, 4); ctx.fill();
+      if (!open) {
+        ctx.strokeStyle = "#91aab0"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(x + 11, y - 40); ctx.lineTo(x + 11, y + 40); ctx.stroke();
+      }
+      ctx.fillStyle = "#607d86"; ctx.fillRect(x - 36, y + 43, 96, 7);
+      ctx.restore();
+    }
+
     function drawPlayground() {
       const room = game.playground, view = playgroundView();
       ctx.fillStyle = "#172c36"; ctx.fillRect(0, 0, innerWidth, innerHeight);
@@ -4188,22 +4194,13 @@
         drawObstacle(mover);
         ctx.fillStyle = "#ffd18b"; ctx.fillRect(mover.x + 10, mover.y + 10, mover.w - 20, 8);
       }
-      for (const gate of room.gates) {
-        ctx.fillStyle = gate.open ? "#74caaa55" : "#253e49";
-        ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
-        ctx.strokeStyle = gate.open ? "#a4efbb" : "#ffd18b"; ctx.lineWidth = gate.open ? 2 : 5;
-        ctx.strokeRect(gate.x, gate.y, gate.w, gate.h);
-        ctx.save(); ctx.translate(gate.x + gate.w / 2, gate.y + gate.h / 2); ctx.rotate(-Math.PI / 2);
-        ctx.fillStyle = gate.open ? "#183930" : "#fff7df"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "900 22px system-ui";
-        ctx.fillText(gate.requires.map((id) => id[0] === "!" ? id.slice(1) + " OFF" : id).join(" + "), 0, 0);
-        ctx.restore();
-      }
+      for (const gate of room.gates) drawPlaygroundGate(gate);
       for (const plate of room.plates) drawPlaygroundMarker(plate.x, plate.y, 34, plate.id, room.signals[plate.id]);
       for (const relay of room.relays) {
         ctx.fillStyle = "#d4e9e7"; ctx.fillRect(relay.x - 26, relay.y - 26, 52, 52);
         drawPlaygroundMarker(relay.x, relay.y, 24, relay.id, room.signals[relay.id]);
       }
-      drawPlaygroundMarker(room.exit.x, room.exit.y, 40, "EXIT", playgroundPowered(room));
+      drawPlaygroundExit(room.exit, playgroundPowered(room));
       if (room.carrying) {
         const tank = room.tank;
         ctx.strokeStyle = "#9cf0f1"; ctx.lineWidth = 5;
