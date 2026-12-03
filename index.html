@@ -1504,14 +1504,16 @@
       position: fixed;
       right: calc(max(18px, env(safe-area-inset-right)) + 88px);
       bottom: max(18px, env(safe-area-inset-bottom));
+      padding: 0;
       background: #2d6ccf;
-      font-size: .85rem;
+      font-size: .8rem;
       font-weight: 900;
       text-transform: uppercase;
       cursor: pointer;
     }
 
     .playgroundGrab.solo { right: max(18px, env(safe-area-inset-right)); }
+    .playgroundGrab.recording { background: #9a342e; }
     #touchLayer.playgroundControls .controlZone.p1 :is(.dualStick, .fire)::before {
       color: #fff7df;
       text-shadow: 0 1px 3px #14213d, 0 1px 3px #14213d;
@@ -1696,7 +1698,7 @@
       <p id="playgroundLevelMessage" class="tagline"></p>
       <div id="playgroundCourseList" class="playgroundCourses" aria-label="Playground sets"></div>
       <div id="playgroundLevelList" class="playgroundLevels"></div>
-      <button class="smallButton" data-playground="resume" type="button">Resume</button>
+      <button id="playgroundLevelResume" class="smallButton" data-playground="resume" type="button">Resume</button>
       <button class="smallButton alt" data-playground="restart" type="button">Restart Level</button>
     </section>
   </div>
@@ -2282,7 +2284,7 @@
       if (game.state === "playground" && e.target?.tagName === "INPUT") return;
       keys.add(e.code);
       if (game.state === "playground" && playgroundScreens.playground.classList.contains("active")) {
-        if (e.code === "KeyE" && !e.repeat) togglePlaygroundGrab();
+        if (e.code === "KeyE" && !e.repeat) usePlaygroundAction();
         if (e.code === "Escape") openPlaygroundSettings();
       }
       if (e.code === "Escape" && (game.state === "playing" || game.state === "air")) showMainMenu();
@@ -3761,7 +3763,7 @@
       }),
       cargoRoom("Backtrack", [1080, 660], [130, 330], [970, 342], {
         crates: [[222, 172], [620, 408]],
-        plates: [["A", 345, 172], ["B", 695, 504, "latch"], ["C", 688, 214]],
+        plates: [["A", 345, 172], ["B", 695, 504], ["C", 688, 214]],
         walls: [[480, 0, 34, 112], [480, 240, 34, 184], [480, 554, 34, 106],
           [815, 0, 34, 275], [815, 405, 34, 255]],
         gates: [[480, 112, 34, 128, "A"], [480, 424, 34, 130, "B"],
@@ -3811,6 +3813,31 @@
     ];
     const playgroundLevels = PLAYGROUND_COURSES.flatMap((course, set) =>
       set === 0 ? playgroundCargo : playgroundStagePlans.map((plan, stage) => buildPlaygroundStage(course, set, stage, plan)));
+    const playgroundBonuses = [
+      {
+        bonus: "echo", title: "Echo Shift", width: 1100, height: 660, compact: true,
+        start: { x: 123, y: 330 }, exit: { x: 990, y: 468 },
+        walls: [...playgroundPartition(548, 270, 403), ...playgroundPartition(859, 403, 533),
+          playgroundWall(336, 247, 100, 43), playgroundWall(651, 278, 105, 42)],
+        gates: [playgroundGate(548, 270, 403, "A", "B"), playgroundGate(859, 403, 533, "C", "D")],
+        plates: [
+          playgroundPlate("A", 266, 164, "echo"), playgroundPlate("B", 455, 443, "pilotTimer", 1.9),
+          playgroundPlate("C", 710, 163, "echo"), playgroundPlate("D", 765, 385, "pilotTimer", 1.85)
+        ]
+      },
+      {
+        bonus: "pits", title: "Deep Pits", width: 1040, height: 640, compact: true,
+        start: { x: 130, y: 320 }, exit: { x: 935, y: 320 },
+        walls: [playgroundWall(533, 304, 88, 34)],
+        plates: [
+          playgroundPlate("?", 241, 157, "survey"),
+          playgroundPlate("1", 245, 486, "bridge"),
+          playgroundPlate("2", 618, 523, "bridge")
+        ],
+        trenches: [{ x: 340, w: 128, row: 1, switchId: "1" }, { x: 706, w: 126, row: 3, switchId: "2" }],
+        goal: ["1", "2"]
+      }
+    ];
     const playgroundProgress = loadPlaygroundProgress();
 
     function buildPlaygroundStage(course, set, stage, [name, crateCounts, exits, opening]) {
@@ -3876,9 +3903,13 @@
         const saved = JSON.parse(campaign || localStorage.getItem("tank-clash-playground-v1")) || {};
         return {
           hatch: saved.hatch === true,
-          cleared: clamp(Math.floor(Number(saved.cleared) || 0), 0, campaign ? playgroundLevels.length : playgroundIntro.length)
+          cleared: clamp(Math.floor(Number(saved.cleared) || 0), 0, campaign ? playgroundLevels.length : playgroundIntro.length),
+          bonusCleared: playgroundBonuses.filter((level) => Array.isArray(saved.bonusCleared) &&
+            saved.bonusCleared.includes(level.bonus)).map((level) => level.bonus),
+          goldenClaimed: [...new Set(Array.isArray(saved.goldenClaimed) ? saved.goldenClaimed.filter((index) =>
+            Number.isInteger(index) && index >= 0 && index < playgroundLevels.length + playgroundBonuses.length) : [])]
         };
-      } catch { return { hatch: false, cleared: 0 }; }
+      } catch { return { hatch: false, cleared: 0, bonusCleared: [], goldenClaimed: [] }; }
     }
 
     function savePlaygroundProgress() {
@@ -3943,7 +3974,7 @@
     }
 
     const playgroundUi = Object.fromEntries([
-      "Title", "Grab", "LevelMessage", "CourseList",
+      "Title", "Grab", "LevelMessage", "CourseList", "LevelResume",
       "LevelList", "Sound", "ExitCode", "ExitResult"
     ].map((name) => [name, document.getElementById("playground" + name)]));
 
@@ -3954,8 +3985,11 @@
     }
 
     function enterPlaygroundLevel(index) {
-      if (!Number.isInteger(index) || index < 0 || index >= playgroundLevels.length || index > playgroundProgress.cleared) return;
-      const level = playgroundLevels[index];
+      if (!Number.isInteger(index) || index < 0) return;
+      const level = index < playgroundLevels.length
+        ? index <= playgroundProgress.cleared && playgroundLevels[index]
+        : playgroundBonuses[index - playgroundLevels.length];
+      if (!level) return;
       clearPlaygroundInput();
       Object.assign(WORLD, { w: level.width || PLAYGROUND_SIZE.w, h: level.height || PLAYGROUND_SIZE.h });
       Object.assign(game, {
@@ -3981,12 +4015,25 @@
         gates: (level.gates || []).map((gate) => ({ ...gate, open: false })),
         movers: (level.movers || []).map((mover) => ({ ...mover, base: mover[mover.axis] }))
       };
+      if (level.bonus === "echo") {
+        game.playground.echo = { recording: false, frames: [], tank: null, t: 0, frame: 0 };
+      }
+      if (level.bonus === "pits") {
+        const tileHeight = WORLD.h / 5;
+        game.playground.pits = level.trenches.flatMap((trench) => Array.from({ length: 5 }, (_, row) => ({
+          ...playgroundWall(trench.x, row * tileHeight, trench.w, tileHeight),
+          bridge: row === trench.row ? trench.switchId : null,
+          crack: null
+        })));
+      }
       fitPlaygroundRoom(game.playground);
       updatePlaygroundDevices(game.playground, 0);
       playgroundUi.Title.textContent = level.title;
-      playgroundUi.Grab.classList.toggle("hidden", !game.playground.crates.length);
+      playgroundUi.Grab.classList.toggle("hidden", !game.playground.crates.length && !game.playground.echo);
       playgroundUi.Grab.classList.toggle("solo", !game.playground.relays.length);
-      playgroundUi.Grab.textContent = "Grab";
+      playgroundUi.Grab.classList.remove("recording");
+      playgroundUi.Grab.textContent = game.playground.echo ? "Record" : "Grab";
+      playgroundUi.Grab.title = game.playground.echo ? "Record or replay echo (E)" : "Grab or drop cargo (E)";
       touchLayer.classList.remove("split");
       touchLayer.classList.toggle("playgroundCargoOnly", !game.playground.relays.length);
       showScreen("playground");
@@ -4015,8 +4062,17 @@
       for (const plate of room.plates) {
         const loaded = room.crates.some((crate) => crate !== room.carrying &&
           Math.hypot(plate.x - crate.x, plate.y - crate.y) <= 27);
-        if (plate.kind === "timer" || plate.kind === "cargoTimer") {
-          const pressed = loaded || (plate.kind === "timer" && Math.hypot(plate.x - room.tank.x, plate.y - room.tank.y) <= 33);
+        const onPlate = Math.hypot(plate.x - room.tank.x, plate.y - room.tank.y) <= 33;
+        if (plate.kind === "survey" || plate.kind === "bridge") {
+          if (onPlate && !room.signals[plate.id]) {
+            room.signals[plate.id] = true;
+            playTone(plate.kind === "survey" ? 420 : 262, .14, "triangle", .2);
+          }
+        } else if (plate.kind === "echo") {
+          const ghost = room.echo?.tank;
+          room.signals[plate.id] = !!ghost && Math.hypot(plate.x - ghost.x, plate.y - ghost.y) <= 33;
+        } else if (plate.kind === "timer" || plate.kind === "cargoTimer" || plate.kind === "pilotTimer") {
+          const pressed = loaded || (plate.kind !== "cargoTimer" && onPlate);
           plate.remaining = pressed ? plate.seconds : Math.max(0, plate.remaining - dt);
           room.signals[plate.id] = plate.remaining > 0;
         } else {
@@ -4034,6 +4090,85 @@
         if (!playgroundOccupied(room, candidate)) mover[mover.axis] = candidate[mover.axis];
       }
       game.obstacles = [...room.walls, ...room.movers, ...room.gates.filter((gate) => !gate.open)];
+    }
+
+    function usePlaygroundAction() {
+      if (!playgroundScreens.playground.classList.contains("active")) return;
+      const room = game.playground;
+      if (!room.echo) return togglePlaygroundGrab();
+      const echo = room.echo;
+      if (echo.recording) {
+        releasePlaygroundEcho(room);
+      } else {
+        echo.recording = true; echo.t = 0; echo.frame = 0; echo.tank = null;
+        echo.frames = [playgroundEchoPose(room.tank, 0)];
+        playgroundUi.Grab.textContent = "Replay";
+        playgroundUi.Grab.classList.add("recording");
+        playTone(420, .1, "triangle", .18);
+      }
+    }
+
+    function playgroundEchoPose(tank, t) {
+      const { x, y, bodyAngle, turretAngle, trackOffset } = tank;
+      return { t, x, y, bodyAngle, turretAngle, trackOffset };
+    }
+
+    function releasePlaygroundEcho(room) {
+      const echo = room.echo;
+      echo.recording = false; echo.t = 0; echo.frame = 0;
+      echo.tank = makeTank({ ...echo.frames[0], id: "playground-echo", hp: 100, maxHp: 100, color: "#65cfe3" });
+      Object.assign(echo.tank, echo.frames[0]);
+      playgroundUi.Grab.textContent = "Record";
+      playgroundUi.Grab.classList.remove("recording");
+      playTone(560, .12, "triangle", .18);
+    }
+
+    function updatePlaygroundEcho(room, dt) {
+      const echo = room.echo;
+      if (!echo) return;
+      if (echo.recording) {
+        echo.t += dt;
+        echo.frames.push(playgroundEchoPose(room.tank, echo.t));
+        if (echo.t >= 6) releasePlaygroundEcho(room);
+      } else if (echo.tank && echo.frame < echo.frames.length - 1) {
+        echo.t += dt;
+        while (echo.frame + 1 < echo.frames.length && echo.frames[echo.frame + 1].t <= echo.t) echo.frame++;
+        const from = echo.frames[echo.frame], to = echo.frames[echo.frame + 1] || from;
+        const f = to.t > from.t ? (echo.t - from.t) / (to.t - from.t) : 0;
+        Object.assign(echo.tank, from, {
+          x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f,
+          bodyAngle: lerpAngle(from.bodyAngle, to.bodyAngle, f), turretAngle: lerpAngle(from.turretAngle, to.turretAngle, f)
+        });
+      }
+    }
+
+    function updatePlaygroundPits(room, dt) {
+      if (!room.pits) return false;
+      if (room.fall !== undefined) {
+        room.fall += dt;
+        if (room.fall >= .48) {
+          room.failed = true;
+          openPlaygroundSelect();
+        }
+        return true;
+      }
+      for (const pit of room.pits) {
+        if (pit.bridge && room.signals[pit.bridge]) continue;
+        const overPit = pointInRect(room.tank.x, room.tank.y, pit);
+        if (pit.crack === null && overPit) {
+          pit.crack = 0;
+          playTone(110, .12, "triangle", .22);
+        }
+        if (pit.crack === null) continue;
+        pit.crack = Math.min(.29, pit.crack + dt);
+        if (overPit && pit.crack >= .29) {
+          room.fall = 0;
+          clearPlaygroundInput();
+          playTone(63, .35, "triangle", .25);
+          return true;
+        }
+      }
+      return false;
     }
 
     function togglePlaygroundGrab() {
@@ -4139,11 +4274,16 @@
 
     function updatePlayground(dt) {
       const room = game.playground, tank = room.tank;
+      if (room.fall !== undefined) {
+        updatePlaygroundPits(room, dt);
+        return;
+      }
       const { move: keyboardMove, aim, fire: keyboardFire } = keyboardControl(0);
       const move = Math.hypot(keyboardMove.x, keyboardMove.y) ? keyboardMove : input[0].move;
       room.elapsed += dt;
       updatePlaygroundDevices(room, dt);
       updatePlaygroundDrive(room, move, dt);
+      if (updatePlaygroundPits(room, dt)) return;
       if (Math.hypot(aim.x, aim.y) > .15) {
         room.aimPoint = null;
         tank.turretAngle = Math.atan2(aim.y, aim.x);
@@ -4155,38 +4295,66 @@
       tank.reload = Math.max(0, tank.reload - dt);
       if (room.relays.length && (input[0].firing || keyboardFire)) fire(tank);
       updatePlaygroundShots(room, dt);
+      updatePlaygroundEcho(room, dt);
       updatePlaygroundDevices(room, 0);
       updateTrackMarks(dt);
       updateParticles(dt);
       if (Math.hypot(room.exit.x - tank.x, room.exit.y - tank.y) > 38) return;
       if (playgroundPowered(room) && !room.complete) {
         room.complete = true;
-        playgroundProgress.cleared = Math.max(playgroundProgress.cleared, room.index + 1);
+        if (room.level.bonus) {
+          if (!playgroundProgress.bonusCleared.includes(room.level.bonus)) playgroundProgress.bonusCleared.push(room.level.bonus);
+        } else {
+          playgroundProgress.cleared = Math.max(playgroundProgress.cleared, room.index + 1);
+        }
+        awardPlaygroundClear(room);
         savePlaygroundProgress();
         playTone(620, .2, "triangle", .2);
         openPlaygroundSelect();
       }
     }
 
+    function awardPlaygroundClear(room) {
+      const account = garageAccount();
+      if (!account) return;
+      const stage = room.level.bonus ? room.index - playgroundLevels.length + 1 : room.index + 1;
+      const steel = stage * 10;
+      const golden = !playgroundProgress.goldenClaimed.includes(room.index);
+      account.steelBucks += steel;
+      if (golden) {
+        account.goldenBullets = (account.goldenBullets || 0) + 1;
+        playgroundProgress.goldenClaimed.push(room.index);
+      }
+      room.reward = `+${steel} Steel Bucks${golden ? " | +1 Golden Bullet" : ""}`;
+      saveAccounts();
+    }
+
     function openPlaygroundSelect() {
       const room = game.playground;
       clearPlaygroundInput();
       const next = Math.min(playgroundLevels.length - 1, room.index + (room.complete ? 1 : 0));
-      renderPlaygroundCourse(Math.floor(next / PLAYGROUND_SET_SIZE));
+      renderPlaygroundCourse(room.level.bonus ? PLAYGROUND_COURSES.length : Math.floor(next / PLAYGROUND_SET_SIZE));
       showScreen("playgroundSelect");
     }
 
     function renderPlaygroundCourse(set) {
       const room = game.playground;
-      const start = set * PLAYGROUND_SET_SIZE;
-      playgroundUi.LevelMessage.textContent = room.complete
-        ? (room.index === playgroundLevels.length - 1 ? "Playground complete." : `${room.level.title} cleared`)
-        : `${PLAYGROUND_COURSES[set]} / ${clamp(playgroundProgress.cleared - start, 0, PLAYGROUND_SET_SIZE)} of ${PLAYGROUND_SET_SIZE} cleared`;
-      playgroundUi.CourseList.innerHTML = PLAYGROUND_COURSES.map((course, index) =>
+      const bonus = set === PLAYGROUND_COURSES.length;
+      const start = bonus ? playgroundLevels.length : set * PLAYGROUND_SET_SIZE;
+      const name = bonus ? "Bonus" : PLAYGROUND_COURSES[set];
+      const cleared = bonus ? playgroundProgress.bonusCleared.length : clamp(playgroundProgress.cleared - start, 0, PLAYGROUND_SET_SIZE);
+      const levels = bonus ? playgroundBonuses : playgroundLevels.slice(start, start + PLAYGROUND_SET_SIZE);
+      const result = room.complete ? (room.index === playgroundLevels.length - 1 ? "Playground complete." : `${room.level.title} cleared`) : "";
+      playgroundUi.LevelMessage.textContent = room.failed ? "The floor gave way. Try again." : result
+        ? [result, room.reward].filter(Boolean).join(" / ")
+        : `${name} / ${cleared} of ${levels.length} cleared`;
+      playgroundUi.LevelResume.classList.toggle("hidden", !!room.failed);
+      playgroundUi.CourseList.innerHTML = [...PLAYGROUND_COURSES, "Bonus"].map((course, index) =>
         `<button class="smallButton" type="button" data-playground-course="${index}" aria-pressed="${index === set}">${course}</button>`).join("");
-      playgroundUi.LevelList.innerHTML = playgroundLevels.slice(start, start + PLAYGROUND_SET_SIZE).map((level, stage) => {
+      playgroundUi.LevelList.innerHTML = levels.map((level, stage) => {
         const index = start + stage;
-        const label = index < playgroundProgress.cleared ? "Cleared" : index > playgroundProgress.cleared ? "Locked" : "Ready";
+        const label = bonus ? (playgroundProgress.bonusCleared.includes(level.bonus) ? "Cleared" : "Ready")
+          : index < playgroundProgress.cleared ? "Cleared" : index > playgroundProgress.cleared ? "Locked" : "Ready";
         const title = level.title.split(": ").pop();
         return `<button class="smallButton" type="button" data-playground-level="${index}"${label === "Locked" ? " disabled" : ""} aria-current="${index === room.index}">${stage + 1}. ${title}<br><small>${label}</small></button>`;
       }).join("");
@@ -4198,7 +4366,7 @@
       showScreen("playgroundSettings");
     }
 
-    document.getElementById("playgroundGrab").addEventListener("click", togglePlaygroundGrab);
+    playgroundUi.Grab.addEventListener("click", usePlaygroundAction);
     document.getElementById("playgroundSettingsButton").addEventListener("click", openPlaygroundSettings);
     document.getElementById("playgroundLevelsButton").addEventListener("click", openPlaygroundSelect);
     playgroundUi.CourseList.addEventListener("click", (event) => {
@@ -4212,7 +4380,7 @@
     document.body.addEventListener("click", (event) => {
       if (game.state !== "playground") return;
       const action = event.target.closest("button")?.dataset.playground;
-      if (action === "resume") showScreen("playground");
+      if (action === "resume" && !game.playground.failed) showScreen("playground");
       if (action === "restart") enterPlaygroundLevel(game.playground.index);
       if (action === "sound") {
         soundToggle.click();
@@ -4330,6 +4498,38 @@
       ctx.restore();
     }
 
+    function drawPlaygroundPits(room) {
+      for (const pit of room.pits || []) {
+        const { x, y, w, h } = pit;
+        if (pit.bridge && room.signals[pit.bridge]) {
+          ctx.fillStyle = "#284951"; ctx.fillRect(x, y + 5, w, h - 10);
+          ctx.fillStyle = "#8ab6b7"; ctx.fillRect(x, y + 13, w, h - 26);
+          ctx.fillStyle = "#64878c";
+          for (let slat = 15; slat < w - 5; slat += 18) ctx.fillRect(x + slat, y + 13, 3, h - 26);
+          ctx.fillStyle = "#d9efdd";
+          ctx.fillRect(x, y + 13, w, 4); ctx.fillRect(x, y + h - 17, w, 4);
+        } else if (pit.crack !== null && pit.crack >= .29) {
+          ctx.fillStyle = "#344b54"; ctx.fillRect(x, y, w, h);
+          ctx.fillStyle = "#0c1b24"; ctx.fillRect(x + 8, y + 9, w - 16, h - 18);
+          ctx.fillStyle = "#08141a"; ctx.fillRect(x + 14, y + 19, w - 28, h - 37);
+        } else if (pit.crack !== null) {
+          ctx.strokeStyle = "#19282d"; ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(x + 3, y + h * .32); ctx.lineTo(x + w * .36, y + h * .44);
+          ctx.lineTo(x + w * .29, y + h * .63); ctx.lineTo(x + w * .62, y + h * .52);
+          ctx.lineTo(x + w - 4, y + h * .7);
+          ctx.moveTo(x + w * .36, y + h * .44); ctx.lineTo(x + w * .57, y + 5);
+          ctx.moveTo(x + w * .62, y + h * .52); ctx.lineTo(x + w * .68, y + h - 4);
+          ctx.stroke();
+        } else if (room.signals["?"]) {
+          ctx.strokeStyle = pit.bridge ? "#81ebd2" : "#e9bd86"; ctx.lineWidth = 3;
+          ctx.setLineDash([9, 7]);
+          ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
+          ctx.setLineDash([]);
+        }
+      }
+    }
+
     function drawPlayground() {
       const room = game.playground, view = playgroundView();
       ctx.fillStyle = PLAYGROUND_WALL_COLOR; ctx.fillRect(0, 0, innerWidth, innerHeight);
@@ -4350,6 +4550,7 @@
         ctx.moveTo(x, gy); ctx.lineTo(x + w, gy);
       }
       ctx.stroke();
+      drawPlaygroundPits(room);
       for (const gate of room.gates) if (gate.open) drawPlaygroundGate(gate);
       drawTrackMarks();
       drawPlaygroundWalls(room);
@@ -4362,7 +4563,11 @@
       }
       for (const plate of room.plates) {
         drawPlaygroundMarker(plate.x, plate.y, 34, plate.id, room.signals[plate.id]);
-        if (plate.kind === "cargoTimer" && plate.remaining > 0 && plate.remaining < plate.seconds) {
+        if (plate.kind === "echo") {
+          ctx.strokeStyle = "#72def0"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(plate.x, plate.y, 41, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (["cargoTimer", "pilotTimer"].includes(plate.kind) && plate.remaining > 0 && plate.remaining < plate.seconds) {
           ctx.strokeStyle = "#fff7df"; ctx.lineWidth = 4;
           ctx.beginPath(); ctx.arc(plate.x, plate.y, 42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * plate.remaining / plate.seconds);
           ctx.stroke();
@@ -4385,7 +4590,24 @@
         ctx.strokeStyle = "#986344"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(crate.x - 13, crate.y + 13); ctx.lineTo(crate.x + 13, crate.y - 13); ctx.stroke();
       }
       for (const shot of game.bullets) drawBullet(shot);
-      drawTank(room.tank);
+      if (room.echo?.tank) {
+        ctx.save(); ctx.globalAlpha = .56;
+        drawTank(room.echo.tank);
+        ctx.restore();
+      }
+      if (room.echo?.recording) {
+        ctx.strokeStyle = "#ffdec1"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(room.tank.x, room.tank.y, 43, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - room.echo.t / 6)); ctx.stroke();
+      }
+      if (room.fall !== undefined) {
+        const f = Math.min(1, room.fall / .48);
+        const { x, y } = room.tank;
+        ctx.save();
+        ctx.translate(x, y); ctx.rotate(f * .9); ctx.scale(1 - f * .82, 1 - f * .82); ctx.translate(-x, -y);
+        ctx.globalAlpha = 1 - f;
+        drawTank(room.tank);
+        ctx.restore();
+      } else drawTank(room.tank);
       drawParticles();
       ctx.restore();
     }
@@ -13483,4 +13705,3 @@
   </script>
 </body>
 </html>
-
