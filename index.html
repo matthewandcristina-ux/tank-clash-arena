@@ -1512,7 +1512,10 @@
     }
 
     .playgroundGrab.solo { right: max(18px, env(safe-area-inset-right)); }
-    #touchLayer.playgroundControls .controlZone.p1 :is(.dualStick, .fire)::before { color: #fff7df; }
+    #touchLayer.playgroundControls .controlZone.p1 :is(.dualStick, .fire)::before {
+      color: #fff7df;
+      text-shadow: 0 1px 3px #14213d, 0 1px 3px #14213d;
+    }
     #touchLayer.playgroundControls.playgroundCargoOnly .controlZone.p1 .fire { display: none; }
     .playgroundLevels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
     .playgroundLevels button { min-height: 42px; padding: 6px; text-transform: none; }
@@ -2310,6 +2313,10 @@
       canvas.style.width = innerWidth + "px";
       canvas.style.height = innerHeight + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (game.state === "playground" && game.playground) {
+        fitPlaygroundRoom(game.playground);
+        updatePlaygroundDevices(game.playground, 0);
+      }
     }
 
     addEventListener("resize", resize);
@@ -3695,6 +3702,7 @@
     const PLAYGROUND_KEY = "tank-clash-playground-campaign-v1";
     const PLAYGROUND_SIZE = { w: 1120, h: 660 };
     const PLAYGROUND_WALL_COLOR = "#385664";
+    const PLAYGROUND_FLOOR_COLOR = "#809ca5";
     const PLAYGROUND_SET_SIZE = 10;
     const PLAYGROUND_COURSES = ["Cargo", "Target Range", "Timing", "Moving Walls", "Signal Chains"];
 
@@ -3906,6 +3914,7 @@
         gates: (level.gates || []).map((gate) => ({ ...gate, open: false })),
         movers: (level.movers || []).map((mover) => ({ ...mover, base: mover[mover.axis] }))
       };
+      fitPlaygroundRoom(game.playground);
       updatePlaygroundDevices(game.playground, 0);
       playgroundUi.Title.textContent = level.title;
       playgroundUi.Grab.classList.toggle("hidden", !game.playground.crates.length);
@@ -3957,7 +3966,7 @@
         const candidate = { ...mover, [mover.axis]: mover[mover.axis] + clamp(target - mover[mover.axis], -220 * dt, 220 * dt) };
         if (!playgroundOccupied(room, candidate)) mover[mover.axis] = candidate[mover.axis];
       }
-      game.obstacles = [...room.level.walls, ...room.movers, ...room.gates.filter((gate) => !gate.open)];
+      game.obstacles = [...room.walls, ...room.movers, ...room.gates.filter((gate) => !gate.open)];
     }
 
     function togglePlaygroundGrab() {
@@ -4058,7 +4067,7 @@
         shot.life -= dt;
       }
       game.bullets = game.bullets.filter((shot) => shot.life > 0 &&
-        shot.x > 0 && shot.x < WORLD.w && shot.y > 0 && shot.y < WORLD.h);
+        pointInRect(shot.x, shot.y, room.tank.playgroundBounds));
     }
 
     function updatePlayground(dt) {
@@ -4173,11 +4182,28 @@
       return { x: (width - WORLD.w * scale) / 2, y: (innerHeight - WORLD.h * scale) / 2, scale };
     }
 
+    function fitPlaygroundRoom(room) {
+      const { x, y, scale } = playgroundView();
+      const bounds = { x: -x / scale, y: -y / scale, w: innerWidth / scale, h: innerHeight / scale };
+      room.tank.playgroundBounds = bounds;
+      // Continue the divider walls into the new floor so closed gates cannot be bypassed.
+      room.walls = room.level.walls.map((wall) => {
+        const top = wall.y === 0 ? bounds.y : wall.y;
+        const bottom = wall.y + wall.h === WORLD.h ? bounds.y + bounds.h : wall.y + wall.h;
+        return { ...wall, y: top, h: bottom - top };
+      });
+      clampTankToBounds(room.tank, bounds, 44);
+      for (const crate of room.crates) {
+        crate.x = clamp(crate.x, bounds.x + 44, bounds.x + bounds.w - 44);
+        crate.y = clamp(crate.y, bounds.y + 44, bounds.y + bounds.h - 44);
+      }
+    }
+
     canvas.addEventListener("pointerdown", (event) => {
       if (!playgroundScreens.playground.classList.contains("active")) return;
       const view = playgroundView();
       const x = (event.clientX - view.x) / view.scale, y = (event.clientY - view.y) / view.scale;
-      if (x >= 0 && x <= WORLD.w && y >= 0 && y <= WORLD.h) game.playground.aimPoint = { x, y };
+      if (pointInRect(x, y, game.playground.tank.playgroundBounds)) game.playground.aimPoint = { x, y };
     });
 
     function drawPlaygroundMarker(x, y, radius, label, lit) {
@@ -4203,14 +4229,9 @@
     }
 
     function drawPlaygroundWalls(room) {
-      const rim = 44;
       ctx.fillStyle = PLAYGROUND_WALL_COLOR;
       ctx.beginPath();
-      ctx.rect(0, 0, WORLD.w, rim);
-      ctx.rect(0, WORLD.h - rim, WORLD.w, rim);
-      ctx.rect(0, rim, rim, WORLD.h - rim * 2);
-      ctx.rect(WORLD.w - rim, rim, rim, WORLD.h - rim * 2);
-      for (const wall of room.level.walls) ctx.rect(wall.x, wall.y, wall.w, wall.h);
+      for (const wall of room.walls) ctx.rect(wall.x, wall.y, wall.w, wall.h);
       for (const gate of room.gates) if (!gate.open) ctx.rect(gate.x, gate.y, gate.w, gate.h);
       ctx.fill();
     }
@@ -4236,9 +4257,21 @@
       const room = game.playground, view = playgroundView();
       ctx.fillStyle = PLAYGROUND_WALL_COLOR; ctx.fillRect(0, 0, innerWidth, innerHeight);
       ctx.save();
+      roundRect(8, 8, innerWidth - 16, innerHeight - 16, 18);
+      ctx.clip();
+      ctx.fillStyle = PLAYGROUND_FLOOR_COLOR; ctx.fillRect(0, 0, innerWidth, innerHeight);
       ctx.translate(view.x, view.y); ctx.scale(view.scale, view.scale);
-      ctx.beginPath(); ctx.rect(0, 0, WORLD.w, WORLD.h); ctx.clip();
-      drawGarageFloor(WORLD);
+      const { x, y, w, h } = room.tank.playgroundBounds;
+      ctx.strokeStyle = "rgba(20,33,61,.13)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let gx = Math.ceil((x - 50) / 100) * 100 + 50; gx < x + w; gx += 100) {
+        ctx.moveTo(gx, y); ctx.lineTo(gx, y + h);
+      }
+      for (let gy = Math.ceil((y - 50) / 100) * 100 + 50; gy < y + h; gy += 100) {
+        ctx.moveTo(x, gy); ctx.lineTo(x + w, gy);
+      }
+      ctx.stroke();
       for (const gate of room.gates) if (gate.open) drawPlaygroundGate(gate);
       drawTrackMarks();
       drawPlaygroundWalls(room);
@@ -7727,6 +7760,12 @@
       return nearestEnemy(tank);
     }
 
+    function clampTankToBounds(tank, bounds, edge, recess = 0) {
+      const x = bounds.x ?? 0, y = bounds.y ?? 0, inset = tank.r + edge;
+      tank.x = clamp(tank.x, x + inset, x + bounds.w - inset + recess);
+      tank.y = clamp(tank.y, y + inset, y + bounds.h - inset);
+    }
+
     function moveTank(tank, x, y, dt) {
       const garageWorld = !!tank.garageWorld;
       if (!garageWorld) resolveTankObstacleOverlap(tank);
@@ -7749,12 +7788,11 @@
       if (!garageWorld && collidesTank(tank)) tank.x = oldX;
       tank.y += tank.vy * dt;
       if (!garageWorld && collidesTank(tank)) tank.y = oldY;
-      const bounds = garageWorld ? garageLayout() : WORLD;
+      const bounds = garageWorld ? garageLayout() : tank.playgroundBounds || WORLD;
       const edge = garageWorld ? 64 : 44;
       const hatchRecess = garageWorld && playgroundEntranceLane(bounds.playgroundDoor, tank.y, tank.r) &&
         playgroundEntranceOpen() && game.playgroundDoorOpenDelay <= 0 ? 62 : 0;
-      tank.x = clamp(tank.x, tank.r + edge, bounds.w - tank.r - edge + hatchRecess);
-      tank.y = clamp(tank.y, tank.r + edge, bounds.h - tank.r - edge);
+      clampTankToBounds(tank, bounds, edge, hatchRecess);
       if (!garageWorld && !siegeRampRoadAllows(tank.x, tank.y)) {
         tank.x = startX;
         tank.y = startY;
@@ -7961,8 +7999,7 @@
         if (!best) return;
         tank.x += best.x;
         tank.y += best.y;
-        tank.x = clamp(tank.x, tank.r + 44, WORLD.w - tank.r - 44);
-        tank.y = clamp(tank.y, tank.r + 44, WORLD.h - tank.r - 44);
+        clampTankToBounds(tank, tank.playgroundBounds || WORLD, 44);
       }
     }
 
