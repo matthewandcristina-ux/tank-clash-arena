@@ -3730,6 +3730,73 @@
       }
     ];
 
+    function cargoRoom(title, [width, height], [sx, sy], [ex, ey], { crates, plates, walls, gates, goal }) {
+      return {
+        title: `Cargo: ${title}`, width, height, compact: true,
+        start: { x: sx, y: sy }, exit: { x: ex, y: ey },
+        crates: crates.map((args) => playgroundCrate(...args)),
+        plates: plates.map((args) => playgroundPlate(...args)),
+        walls: walls.map((args) => playgroundWall(...args)),
+        gates: gates.map(([x, y, w, h, ...requires]) => ({ x, y, w, h, requires })),
+        goal
+      };
+    }
+
+    const playgroundCargo = [
+      ...playgroundIntro,
+      cargoRoom("Dogleg", [915, 660], [115, 330], [795, 480], {
+        crates: [[155, 160]], plates: [["A", 435, 270]],
+        walls: [[280, 0, 42, 400], [565, 0, 34, 430], [565, 550, 34, 110]],
+        gates: [[565, 430, 34, 120, "A"]], goal: ["A"]
+      }),
+      cargoRoom("Downshift", [875, 660], [145, 210], [145, 520], {
+        crates: [[255, 230]], plates: [["A", 600, 198, "latch"], ["B", 630, 496]],
+        walls: [[410, 182, 35, 140], [0, 322, 555, 34], [685, 322, 190, 34]],
+        gates: [[555, 322, 130, 34, "A"]], goal: ["B"]
+      }),
+      cargoRoom("Borrowed Door", [950, 620], [130, 330], [845, 340], {
+        crates: [[225, 155]], plates: [["A", 315, 320, "cargoTimer", 2.3], ["B", 710, 475]],
+        walls: [[430, 0, 36, 262], [430, 388, 36, 232], [588, 0, 32, 255]],
+        gates: [[430, 262, 36, 126, "A"]], goal: ["B"]
+      }),
+      cargoRoom("Backtrack", [1080, 660], [130, 330], [970, 342], {
+        crates: [[222, 172], [620, 408]],
+        plates: [["A", 345, 172], ["B", 695, 504, "latch"], ["C", 688, 214]],
+        walls: [[480, 0, 34, 112], [480, 240, 34, 184], [480, 554, 34, 106],
+          [815, 0, 34, 275], [815, 405, 34, 255]],
+        gates: [[480, 112, 34, 128, "A"], [480, 424, 34, 130, "B"],
+          [815, 275, 34, 130, "B", "C"]], goal: ["B", "C"]
+      }),
+      cargoRoom("Roundabout", [990, 710], [120, 145], [145, 552], {
+        crates: [[207, 177]], plates: [["A", 263, 112, "latch"], ["B", 818, 240, "cargoTimer", 2.3], ["C", 380, 553]],
+        walls: [[0, 274, 675, 151], [400, 0, 34, 95], [400, 222, 34, 52],
+          [675, 345, 76, 34], [878, 345, 112, 34]],
+        gates: [[400, 95, 34, 127, "A"], [751, 345, 127, 34, "B"]], goal: ["C"]
+      }),
+      cargoRoom("S Bend", [1100, 680], [110, 145], [985, 508], {
+        crates: [[172, 235]], plates: [["A", 410, 183, "latch"], ["B", 766, 450, "cargoTimer", 2.2], ["C", 956, 296]],
+        walls: [[292, 0, 32, 453], [533, 219, 34, 461], [533, 0, 34, 97],
+          [855, 0, 34, 391], [855, 507, 34, 173]],
+        gates: [[533, 97, 34, 122, "A"], [855, 391, 34, 116, "B"]], goal: ["C"]
+      }),
+      cargoRoom("One Stays Behind", [995, 710], [135, 165], [865, 562], {
+        crates: [[228, 183], [559, 135]],
+        plates: [["A", 340, 183, "latch"], ["B", 590, 236], ["C", 701, 558]],
+        walls: [[441, 0, 34, 95], [441, 221, 34, 109], [0, 330, 669, 34], [791, 330, 204, 34],
+          [569, 468, 32, 242], [661, 463, 130, 26]],
+        gates: [[441, 95, 34, 126, "A"], [669, 330, 122, 34, "B"]], goal: ["B", "C"]
+      }),
+      cargoRoom("Switchyard", [1120, 710], [115, 166], [1028, 592], {
+        crates: [[210, 184], [650, 145]],
+        plates: [["A", 328, 184, "cargoTimer", 2.15], ["B", 572, 230, "latch"], ["C", 829, 309, "cargoTimer", 2.05],
+          ["D", 945, 493], ["E", 838, 612]],
+        walls: [[422, 0, 34, 127], [422, 243, 34, 467], [456, 350, 287, 34], [859, 350, 78, 34], [1055, 350, 65, 34],
+          [740, 0, 34, 96], [740, 210, 34, 140], [535, 469, 210, 140]],
+        gates: [[422, 127, 34, 116, "A"], [740, 96, 34, 114, "B"], [743, 350, 116, 34, "C"], [937, 350, 118, 34, "D"]],
+        goal: ["D", "E"]
+      })
+    ];
+
     const playgroundStagePlans = [
       ["First Steps", [1], [1], 176],
       ["Cross Check", [1], [0], 170],
@@ -3743,8 +3810,7 @@
       ["Final Circuit", [2, 2, 2], [2, 0, 2], 106]
     ];
     const playgroundLevels = PLAYGROUND_COURSES.flatMap((course, set) =>
-      playgroundStagePlans.map((plan, stage) => set === 0 && stage < playgroundIntro.length
-        ? playgroundIntro[stage] : buildPlaygroundStage(course, set, stage, plan)));
+      set === 0 ? playgroundCargo : playgroundStagePlans.map((plan, stage) => buildPlaygroundStage(course, set, stage, plan)));
     const playgroundProgress = loadPlaygroundProgress();
 
     function buildPlaygroundStage(course, set, stage, [name, crateCounts, exits, opening]) {
@@ -3891,7 +3957,7 @@
       if (!Number.isInteger(index) || index < 0 || index >= playgroundLevels.length || index > playgroundProgress.cleared) return;
       const level = playgroundLevels[index];
       clearPlaygroundInput();
-      Object.assign(WORLD, PLAYGROUND_SIZE, { w: level.width || PLAYGROUND_SIZE.w });
+      Object.assign(WORLD, { w: level.width || PLAYGROUND_SIZE.w, h: level.height || PLAYGROUND_SIZE.h });
       Object.assign(game, {
         mode: "playground", arenaMap: "classic", level: index + 1,
         tanks: [], bullets: [], particles: [], trackMarks: [], wrecks: [],
@@ -3901,7 +3967,8 @@
       });
       const tank = makeTank({
         id: "playground-tank", controller: "human", playerIndex: 0, team: "players",
-        x: level.width ? 111 : 145, y: 330, speed: 208, hp: 100, maxHp: 100, color: "#288174", accuracyTraining: 3
+        x: level.start?.x ?? (level.width ? 111 : 145), y: level.start?.y ?? 330,
+        speed: 208, hp: 100, maxHp: 100, color: "#288174", accuracyTraining: 3
       });
       game.tanks.push(tank);
       game.playground = {
@@ -3948,8 +4015,8 @@
       for (const plate of room.plates) {
         const loaded = room.crates.some((crate) => crate !== room.carrying &&
           Math.hypot(plate.x - crate.x, plate.y - crate.y) <= 27);
-        if (plate.kind === "timer") {
-          const pressed = loaded || Math.hypot(plate.x - room.tank.x, plate.y - room.tank.y) <= 33;
+        if (plate.kind === "timer" || plate.kind === "cargoTimer") {
+          const pressed = loaded || (plate.kind === "timer" && Math.hypot(plate.x - room.tank.x, plate.y - room.tank.y) <= 33);
           plate.remaining = pressed ? plate.seconds : Math.max(0, plate.remaining - dt);
           room.signals[plate.id] = plate.remaining > 0;
         } else {
@@ -4184,7 +4251,9 @@
 
     function fitPlaygroundRoom(room) {
       const { x, y, scale } = playgroundView();
-      const bounds = { x: -x / scale, y: -y / scale, w: innerWidth / scale, h: innerHeight / scale };
+      const bounds = room.level.compact
+        ? { x: 0, y: 0, w: WORLD.w, h: WORLD.h }
+        : { x: -x / scale, y: -y / scale, w: innerWidth / scale, h: innerHeight / scale };
       room.tank.playgroundBounds = bounds;
       // Continue the divider walls into the new floor so closed gates cannot be bypassed.
       room.walls = room.level.walls.map((wall) => {
@@ -4217,6 +4286,13 @@
     }
 
     function drawPlaygroundGate(gate) {
+      const horizontal = gate.w > gate.h;
+      if (horizontal) {
+        ctx.save();
+        ctx.translate(gate.x + gate.w, gate.y);
+        ctx.rotate(Math.PI / 2);
+        gate = { x: 0, y: 0, w: gate.h, h: gate.w };
+      }
       ctx.fillStyle = "#58717a";
       ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
       ctx.fillStyle = "#91aab0";
@@ -4226,6 +4302,7 @@
       for (let y = gate.y + 38; y < gate.y + gate.h - 5; y += 38) {
         ctx.beginPath(); ctx.moveTo(gate.x + 5, y); ctx.lineTo(gate.x + gate.w - 5, y); ctx.stroke();
       }
+      if (horizontal) ctx.restore();
     }
 
     function drawPlaygroundWalls(room) {
@@ -4257,7 +4334,8 @@
       const room = game.playground, view = playgroundView();
       ctx.fillStyle = PLAYGROUND_WALL_COLOR; ctx.fillRect(0, 0, innerWidth, innerHeight);
       ctx.save();
-      roundRect(8, 8, innerWidth - 16, innerHeight - 16, 18);
+      if (room.level.compact) roundRect(view.x + 8, view.y + 8, WORLD.w * view.scale - 16, WORLD.h * view.scale - 16, 18);
+      else roundRect(8, 8, innerWidth - 16, innerHeight - 16, 18);
       ctx.clip();
       ctx.fillStyle = PLAYGROUND_FLOOR_COLOR; ctx.fillRect(0, 0, innerWidth, innerHeight);
       ctx.translate(view.x, view.y); ctx.scale(view.scale, view.scale);
@@ -4282,7 +4360,14 @@
         drawObstacle(mover);
         ctx.fillStyle = "#ffd18b"; ctx.fillRect(mover.x + 10, mover.y + 10, mover.w - 20, 8);
       }
-      for (const plate of room.plates) drawPlaygroundMarker(plate.x, plate.y, 34, plate.id, room.signals[plate.id]);
+      for (const plate of room.plates) {
+        drawPlaygroundMarker(plate.x, plate.y, 34, plate.id, room.signals[plate.id]);
+        if (plate.kind === "cargoTimer" && plate.remaining > 0 && plate.remaining < plate.seconds) {
+          ctx.strokeStyle = "#fff7df"; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(plate.x, plate.y, 42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * plate.remaining / plate.seconds);
+          ctx.stroke();
+        }
+      }
       for (const relay of room.relays) {
         ctx.fillStyle = "#d4e9e7"; ctx.fillRect(relay.x - 26, relay.y - 26, 52, 52);
         drawPlaygroundMarker(relay.x, relay.y, 24, relay.id, room.signals[relay.id]);
