@@ -4827,6 +4827,9 @@
       const bearing = target ? Math.atan2(target.y - tank.y, target.x - tank.x) : tank.bodyAngle;
       const cargoState = carrying ? (dropReady ? "deliver" : "cargo") : boxAtHome ? "pad" : box ? (grabReady ? "reach" : "box") : "empty";
       const state = `${cargoState}:${airIncomingSignal(tank)}`;
+      const hit = tank.airLastHit;
+      const gunState = hit && game.air.elapsed < hit.until
+        ? `${state}:damage-${hit.damage >= hit.maxHp * .3 ? "high" : "low"}` : state;
       const epsilon = clamp(.22 - tank.airBrain.decisions * .000015, .11, .22);
       const pick = (key, preferences, observation = state) => chooseAirControl(tank, key, observation, preferences, epsilon);
       const headings = Array.from({ length: AIR_HEADINGS }, (_, i) => bearing + i * Math.PI * 2 / AIR_HEADINGS);
@@ -4845,8 +4848,8 @@
       const boxAim = box ? Math.atan2(box.y - tank.y, box.x - tank.x) : tank.turretAngle;
       const aims = [...headings, boxAim, ...game.tanks.filter((other) => other !== tank).map((other) =>
         other.alive ? Math.atan2(other.y - tank.y, other.x - tank.x) : tank.turretAngle)];
-      const aim = pick("aim", aims.map((heading, i) => boxShot && i === AIR_HEADINGS ? .65 : .06 * Math.cos(heading - tank.turretAngle)));
-      const shooting = pick("trigger", boxShot ? [0, .7] : [.07, .045]) === 1;
+      const aim = pick("aim", aims.map((heading, i) => boxShot && i === AIR_HEADINGS ? .65 : .06 * Math.cos(heading - tank.turretAngle)), gunState);
+      const shooting = pick("trigger", boxShot ? [0, .7] : [.07, .045], gunState) === 1;
       const gripper = pick("gripper", [.09, grabReady && !boxShot ? .53 : -.19, dropReady ? .6 : -.19]);
       tank.airControl = { heading: headings[drive], speed: AIR_SPEEDS[speed] * AIR_MAX_SPEED, aim: aims[aim], shooting };
       if (game.air.elapsed >= tank.airNextSignal) {
@@ -4943,6 +4946,7 @@
       tank.airRespawnTimer = 0;
       tank.airDecisionTimer = 0;
       tank.airSignal = null;
+      tank.airLastHit = null;
       game.wrecks = game.wrecks.filter((wreck) => wreck.tankId !== tank.id);
       burst(tank.x, tank.y, zone.color, 15, 145);
       return false;
@@ -9020,10 +9024,15 @@
               explodeRocket(bullet);
             } else {
               const damage = specialShellDamageAgainst(tank, bullet);
+              const oldHp = tank.hp;
               const hitLanded = damageTank(tank, damage, bullet.golden ? "golden" : "shell");
               if (!hitLanded) {
                 bullet.floatPassedTankIds = [...(bullet.floatPassedTankIds || []), tank.id];
                 continue;
+              }
+              if (game.mode === "air" && game.air && oldHp > tank.hp) {
+                const shooter = game.tanks.find((other) => other.id === bullet.owner);
+                if (shooter) shooter.airLastHit = { targetId: tank.id, damage: oldHp - tank.hp, maxHp: tank.maxHp, until: game.air.elapsed + 2 };
               }
               if (game.mode === "blueRoom" && game.blueRoom?.phase === "active" && bullet.owner === "blue-room-subject" && tank.controller === "human") {
                 game.blueRoom.aiHits = (game.blueRoom.aiHits || 0) + 1;
