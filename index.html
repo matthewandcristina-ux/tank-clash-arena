@@ -3,6 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#172432">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./tank-clash-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="./tank-clash-180.png">
   <title>Tank Clash Arena</title>
   <style>
     :root {
@@ -27,7 +33,8 @@
       height: 100%;
       margin: 0;
       overflow: hidden;
-      background: #80d46d;
+      background: #172432;
+      overscroll-behavior: none;
       color: var(--ink);
       font-family: Inter, ui-rounded, "Segoe UI", system-ui, sans-serif;
       touch-action: none;
@@ -40,12 +47,7 @@
     #gameShell {
       position: fixed;
       inset: 0;
-      display: grid;
-      place-items: stretch;
-      background:
-        linear-gradient(135deg, rgba(255,255,255,.22) 0 18%, transparent 18% 100%),
-        radial-gradient(circle at 15% 18%, rgba(255, 241, 118, .44), transparent 28%),
-        linear-gradient(160deg, #73d06f 0%, #49b886 52%, #45a3c8 100%);
+      background: #172432;
     }
 
     canvas {
@@ -722,57 +724,40 @@
       left: max(10px, env(safe-area-inset-left));
       display: grid;
       gap: 6px;
-      width: min(230px, 44vw);
+      width: min(190px, 50vw);
     }
 
     .airScoreCard {
       display: grid;
-      grid-template-columns: 12px 1fr auto;
+      grid-template-columns: 10px minmax(0, 1fr) auto auto;
       align-items: center;
       gap: 7px;
-      padding: 7px 9px;
+      padding: 5px 7px;
       border: 2px solid rgba(255,255,255,.55);
       border-radius: 7px;
       background: rgba(20, 33, 61, .84);
       color: #fff7df;
-      font-size: clamp(.68rem, 1.7vw, .86rem);
+      font-size: .76rem;
       font-weight: 850;
+      font-variant-numeric: tabular-nums;
       box-shadow: 0 4px 0 rgba(20,33,61,.2);
     }
 
     .airScoreColor {
-      width: 12px;
-      height: 12px;
+      width: 10px;
+      height: 10px;
       border: 2px solid rgba(255,255,255,.75);
       border-radius: 50%;
     }
 
-    .airScoreCard small {
-      grid-column: 2 / 4;
-      color: #bfe8f2;
-      font-size: .72em;
-      font-weight: 750;
-    }
+    .airScoreCard span { overflow-wrap: anywhere; }
+    .airScoreLevel { color: #bfe8f2; }
 
     .airBack {
       position: absolute;
       right: max(12px, env(safe-area-inset-right));
       bottom: max(12px, env(safe-area-inset-bottom));
       pointer-events: auto;
-    }
-
-    .airBoxTimer {
-      position: absolute;
-      right: max(12px, env(safe-area-inset-right));
-      top: max(12px, env(safe-area-inset-top));
-      padding: 8px 11px;
-      border: 2px solid rgba(20, 33, 61, .82);
-      border-radius: 7px;
-      background: rgba(255, 247, 223, .9);
-      color: #14213d;
-      font-size: .78rem;
-      font-weight: 900;
-      text-transform: uppercase;
     }
 
     .hudBlock {
@@ -1647,7 +1632,7 @@
       .garageSettings { padding-inline: 8px; }
       .garagePadPanel { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 104px); width: min(210px, 60vw); }
       .garagePadPanel:not(.expanded) { width: auto; padding: 0; border: 0; background: none; }
-      .airScores { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: min(205px, 56vw); }
+      .airScores { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: min(175px, 54vw); }
       .airBack { min-height: 45px; padding: 8px 11px; }
     }
   </style>
@@ -1674,6 +1659,8 @@
     <section class="menuPanel">
       <h1 class="brand">Settings</h1>
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
+      <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
+      <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
     </section>
@@ -2006,7 +1993,6 @@
   <div id="airUi" aria-label="AIR learning arena spectator controls">
     <h2 class="airHeading">AIR Learning Arena</h2>
     <div id="airScores" class="airScores" aria-live="polite"></div>
-    <div id="airBoxTimer" class="airBoxTimer">Box incoming</div>
     <button class="smallButton airBack" type="button" data-action="backMain">Back</button>
   </div>
 
@@ -2081,7 +2067,6 @@
       playgroundExit: document.getElementById("playgroundExit")
     };
     const airScores = document.getElementById("airScores");
-    const airBoxTimer = document.getElementById("airBoxTimer");
     const mainMenu = document.getElementById("mainMenu");
     const promoMenu = document.getElementById("promoMenu");
     const tradeMenu = document.getElementById("tradeMenu");
@@ -2184,8 +2169,10 @@
     const WORLD_SIEGE = { w: 1680, h: 6200 };
     const WORLD_AIR = { w: 1450, h: 900 };
     const AIR_BRAIN_STORAGE_KEY = "tank-clash-air-brains-v1";
-    const AIR_ACTIONS = ["seek", "home", "shoot", "guard", "wander"];
-    const AIR_SPEEDS = [.55, .78, 1, 1.28];
+    const AIR_HEADINGS = 12;
+    const AIR_MAX_SPEED = 180 * 1.28;
+    const AIR_SPEEDS = [0, .45, .7, 1];
+    const AIR_SIGNALS = [null, "yes", "no"];
     const BLUE_ROOM_MAX_LEVEL = 50;
     const ORIGINAL_TANK_SPEED = 58;
     const ORIGINAL_SHELL_SPEED = 280;
@@ -2310,10 +2297,12 @@
 
     function resize() {
       const dpr = Math.min(devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(innerWidth * dpr);
-      canvas.height = Math.floor(innerHeight * dpr);
-      canvas.style.width = innerWidth + "px";
-      canvas.style.height = innerHeight + "px";
+      const width = Math.floor((canvas.clientWidth || innerWidth) * dpr);
+      const height = Math.floor((canvas.clientHeight || innerHeight) * dpr);
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (game.state === "playground" && game.playground) {
         fitPlaygroundRoom(game.playground);
@@ -2322,6 +2311,7 @@
     }
 
     addEventListener("resize", resize);
+    window.visualViewport?.addEventListener("resize", resize);
     resize();
 
     function showScreen(screen) {
@@ -4053,6 +4043,12 @@
       return dx * dx + dy * dy < r * r;
     }
 
+    function playgroundCrateOnPlate(crate, plate) {
+      const dx = Math.max(0, Math.abs(crate.x - plate.x) - 21);
+      const dy = Math.max(0, Math.abs(crate.y - plate.y) - 21);
+      return dx * dx + dy * dy <= 34 * 34;
+    }
+
     function playgroundOccupied(room, wall) {
       return tankCollisionHitboxes(room.tank).some((hitbox) => rectsOverlap(hitbox, wall)) ||
         room.crates.some((crate) => playgroundBoxOverlap(crate.x, crate.y, 22, wall));
@@ -4060,8 +4056,7 @@
 
     function updatePlaygroundDevices(room, dt) {
       for (const plate of room.plates) {
-        const loaded = room.crates.some((crate) => crate !== room.carrying &&
-          Math.hypot(plate.x - crate.x, plate.y - crate.y) <= 27);
+        const loaded = room.crates.some((crate) => crate !== room.carrying && playgroundCrateOnPlate(crate, plate));
         const onPlate = Math.hypot(plate.x - room.tank.x, plate.y - room.tank.y) <= 33;
         if (plate.kind === "survey" || plate.kind === "bridge") {
           if (onPlate && !room.signals[plate.id]) {
@@ -4177,12 +4172,6 @@
       if (!room.crates.length) return;
       const tank = room.tank;
       if (room.carrying) {
-        const crate = room.carrying;
-        const plate = room.plates.find((pad) => Math.hypot(crate.x - pad.x, crate.y - pad.y) < 43 &&
-          Math.hypot(tank.x - pad.x, tank.y - pad.y) > 43 &&
-          !room.crates.some((other) => other !== crate && Math.hypot(other.x - pad.x, other.y - pad.y) < 43) &&
-          !game.obstacles.some((wall) => playgroundBoxOverlap(pad.x, pad.y, 22, wall)));
-        if (plate) Object.assign(crate, { x: plate.x, y: plate.y });
         room.carrying = null;
         playTone(145, .1, "triangle", .18);
       } else {
@@ -4621,10 +4610,9 @@
       return Array.from({ length: 4 }, (_, index) => {
         const brain = saved[index] || {};
         return {
-          q: brain.q && typeof brain.q === "object" ? brain.q : {},
-          speedQ: brain.speedQ && typeof brain.speedQ === "object" ? brain.speedQ : {},
+          controls: brain.controls && typeof brain.controls === "object" ? brain.controls : {},
           totalScore: Math.max(0, Math.floor(Number(brain.totalScore) || 0)),
-          decisions: Math.max(0, Math.floor(Number(brain.decisions) || 0))
+          decisions: brain.controls ? Math.max(0, Math.floor(Number(brain.decisions) || 0)) : 0
         };
       });
     }
@@ -4633,8 +4621,7 @@
       if (!game.air?.brains) return;
       try {
         localStorage.setItem(AIR_BRAIN_STORAGE_KEY, JSON.stringify(game.air.brains.map((brain) => ({
-          q: brain.q,
-          speedQ: brain.speedQ,
+          controls: brain.controls,
           totalScore: brain.totalScore || 0,
           decisions: brain.decisions || 0
         }))));
@@ -4726,7 +4713,7 @@
           r: 25,
           hp: 72,
           maxHp: 72,
-          speed: 180,
+          speed: AIR_MAX_SPEED,
           reloadTime: .72,
           bulletSpeed: 350,
           bulletDamage: HULL_DAMAGE,
@@ -4736,12 +4723,9 @@
         tank.airBrain = brain;
         tank.airScore = brain.totalScore;
         tank.airDecisionTimer = 0;
-        tank.airAction = "wander";
-        tank.airSpeedChoice = 2;
         tank.airPendingReward = 0;
-        tank.airCarryingBox = null;
         tank.airStealCooldown = 0;
-        tank.airWanderAngle = Math.random() * Math.PI * 2;
+        tank.airNextSignal = 1 + Math.random() * 2.5;
         tank.airRespawnTimer = 0;
         applyAirGunUpgrade(tank);
         game.tanks.push(tank);
@@ -4773,80 +4757,108 @@
         r: 19,
         angle: Math.random() * Math.PI * 2,
         carrierId: null,
-        lastCarrierId: null,
+        rewardedDeliveries: 0,
         stealLock: .65
       };
       burst(spot.x, spot.y, "#ffd166", 18, 170);
     }
 
-    function airStateFor(tank) {
-      const box = game.air?.box;
-      const zone = game.air?.zones[tank.airIndex];
-      if (!box || !zone) return "waiting";
-      const has = box.carrierId === tank.id ? 1 : 0;
-      const carried = box.carrierId && box.carrierId !== tank.id ? 1 : 0;
-      const atHome = !box.carrierId && Math.hypot(box.x - zone.x, box.y - zone.y) < zone.r - box.r ? 1 : 0;
-      const distance = Math.hypot(box.x - tank.x, box.y - tank.y);
-      const distanceBand = distance < 100 ? 0 : distance < 310 ? 1 : 2;
-      const healthBand = tank.hp < tank.maxHp * .4 ? 0 : tank.hp < tank.maxHp * .75 ? 1 : 2;
-      return `${has}${carried}${atHome}${distanceBand}${healthBand}`;
+    function airBoxInZone(point, box, zone) {
+      return Math.hypot(point.x - zone.x, point.y - zone.y) < zone.r - box.r;
     }
 
-    function airActionRow(brain, state) {
-      if (!Array.isArray(brain.q[state]) || brain.q[state].length !== AIR_ACTIONS.length) {
-        const has = state[0] === "1";
-        const atHome = state[2] === "1";
-        brain.q[state] = AIR_ACTIONS.map((action) => {
-          if (has && action === "home") return .32;
-          if (atHome && action === "shoot") return .36;
-          if (!has && !atHome && action === "seek") return .22;
-          return 0;
-        });
-      }
-      return brain.q[state];
+    function airClearLine(from, to, padding = 0) {
+      return !game.obstacles.some((wall) => segmentIntersectsRect(from.x, from.y, to.x, to.y, {
+        x: wall.x - padding, y: wall.y - padding, w: wall.w + padding * 2, h: wall.h + padding * 2
+      }));
     }
 
-    function airSpeedRow(brain, state) {
-      if (!Array.isArray(brain.speedQ[state]) || brain.speedQ[state].length !== AIR_SPEEDS.length) {
-        brain.speedQ[state] = [0, .02, .05, .01];
-      }
-      return brain.speedQ[state];
+    function airControlRow(tank, key, state, count) {
+      const controls = tank.airBrain.controls;
+      const rowKey = `${key}:${state}`;
+      if (!Array.isArray(controls[rowKey]) || controls[rowKey].length !== count) controls[rowKey] = Array(count).fill(0);
+      return controls[rowKey];
     }
 
-    function learnedChoice(values, epsilon) {
-      if (Math.random() < epsilon) return Math.floor(Math.random() * values.length);
-      let best = 0;
-      for (let index = 1; index < values.length; index++) {
-        if (values[index] > values[best] || (values[index] === values[best] && Math.random() < .35)) best = index;
+    function chooseAirControl(tank, key, state, preferences, epsilon) {
+      const row = airControlRow(tank, key, state, preferences.length);
+      const last = tank.airChoices?.[key];
+      if (last) {
+        const before = airControlRow(tank, key, last.state, row.length);
+        before[last.index] += .18 * (tank.airPendingReward + .88 * Math.max(...row) - before[last.index]);
       }
-      return best;
+      let index = Math.floor(Math.random() * row.length);
+      if (Math.random() >= epsilon) {
+        let best = -Infinity;
+        for (let i = 0; i < row.length; i++) {
+          const value = row[i] + preferences[i] + Math.random() * .06;
+          if (value > best) { best = value; index = i; }
+        }
+      }
+      (tank.airChoices ||= {})[key] = { state, index };
+      return index;
+    }
+
+    function airIncomingSignal(tank) {
+      let range = 460;
+      let choice = "quiet";
+      for (const other of game.tanks) {
+        if (other === tank || !other.alive || !other.airSignal || other.airSignal.until <= game.air.elapsed) continue;
+        const distance = Math.hypot(other.x - tank.x, other.y - tank.y);
+        if (distance < range) {
+          range = distance;
+          // YES offers cooperation; NO declines it. A signal changes the observation, not the recipient's controls.
+          choice = other.airSignal.text === "yes" ? "open" : "decline";
+        }
+      }
+      return choice;
     }
 
     function chooseAirDecision(tank) {
-      const brain = tank.airBrain;
-      const state = airStateFor(tank);
-      const actionRow = airActionRow(brain, state);
-      const speedRow = airSpeedRow(brain, state);
-      if (tank.airPreviousState) {
-        const previousActions = airActionRow(brain, tank.airPreviousState);
-        const previousSpeeds = airSpeedRow(brain, tank.airPreviousState);
-        const reward = tank.airPendingReward || 0;
-        const futureAction = Math.max(...actionRow);
-        const futureSpeed = Math.max(...speedRow);
-        previousActions[tank.airPreviousAction] += .2 * (reward + .92 * futureAction - previousActions[tank.airPreviousAction]);
-        previousSpeeds[tank.airPreviousSpeed] += .17 * (reward + .9 * futureSpeed - previousSpeeds[tank.airPreviousSpeed]);
-        tank.airPendingReward = 0;
+      const { box, zones } = game.air;
+      const carrying = box?.carrierId === tank.id;
+      const zone = zones[tank.airIndex];
+      const dropReady = carrying && airBoxInZone(airDropPoint(tank), box, zone);
+      const boxAtHome = box && !box.carrierId && airBoxInZone(box, box, zone);
+      const grabReady = canAirGrab(tank, box);
+      const boxDistance = box ? Math.hypot(box.x - tank.x, box.y - tank.y) : Infinity;
+      const boxShot = boxAtHome && boxDistance > 47 && boxDistance < 450 && airClearLine(tank, box);
+      const target = carrying ? zone : box;
+      const bearing = target ? Math.atan2(target.y - tank.y, target.x - tank.x) : tank.bodyAngle;
+      const cargoState = carrying ? (dropReady ? "deliver" : "cargo") : boxAtHome ? "pad" : box ? (grabReady ? "reach" : "box") : "empty";
+      const state = `${cargoState}:${airIncomingSignal(tank)}`;
+      const epsilon = clamp(.22 - tank.airBrain.decisions * .000015, .11, .22);
+      const pick = (key, preferences, observation = state) => chooseAirControl(tank, key, observation, preferences, epsilon);
+      const headings = Array.from({ length: AIR_HEADINGS }, (_, i) => bearing + i * Math.PI * 2 / AIR_HEADINGS);
+      const blocked = headings.map((heading) => {
+        const ahead = { x: tank.x + Math.cos(heading) * 105, y: tank.y + Math.sin(heading) * 105 };
+        return ahead.x < 44 || ahead.x > WORLD.w - 44 || ahead.y < 44 || ahead.y > WORLD.h - 44 || !airClearLine(tank, ahead, 31);
+      });
+      // Preferences give the learner a starting point for scoring; none of them locks a control.
+      const hold = !!(dropReady || boxShot || grabReady);
+      const drive = pick("direction", [...headings.map((heading, index) => {
+        const toward = boxAtHome && boxDistance <= 47 ? -1 : 1;
+        return (target && !hold ? .29 * toward * Math.cos(heading - bearing) : 0) +
+          .085 * Math.cos(heading - tank.bodyAngle) - (blocked[index] ? .48 : 0);
+      }), hold ? .38 : -.28], `${state}:${Number(blocked[0])}`);
+      const speed = pick("speed", hold ? [.13, .2, .08, 0] : [-.24, .06, .16, .24]);
+      const boxAim = box ? Math.atan2(box.y - tank.y, box.x - tank.x) : tank.turretAngle;
+      const aims = [...headings, boxAim, ...game.tanks.filter((other) => other !== tank).map((other) =>
+        other.alive ? Math.atan2(other.y - tank.y, other.x - tank.x) : tank.turretAngle)];
+      const aim = pick("aim", aims.map((heading, i) => boxShot && i === AIR_HEADINGS ? .65 : .06 * Math.cos(heading - tank.turretAngle)));
+      const shooting = pick("trigger", boxShot ? [0, .7] : [.07, .045]) === 1;
+      const gripper = pick("gripper", [.09, grabReady && !boxShot ? .53 : -.19, dropReady ? .6 : -.19]);
+      tank.airControl = { heading: headings[drive], speed: AIR_SPEEDS[speed] * AIR_MAX_SPEED, aim: aims[aim], shooting };
+      if (game.air.elapsed >= tank.airNextSignal) {
+        const signal = AIR_SIGNALS[pick("signal", [.022, 0, 0])];
+        if (signal) tank.airSignal = { text: signal, until: game.air.elapsed + 1.7 };
+        tank.airNextSignal = game.air.elapsed + 3 + Math.random() * 2.5;
       }
-      const epsilon = clamp(.25 - (brain.decisions || 0) * .00002, .08, .25);
-      const actionIndex = learnedChoice(actionRow, epsilon);
-      const speedIndex = learnedChoice(speedRow, epsilon * .8);
-      tank.airAction = AIR_ACTIONS[actionIndex];
-      tank.airSpeedChoice = speedIndex;
-      tank.airPreviousState = state;
-      tank.airPreviousAction = actionIndex;
-      tank.airPreviousSpeed = speedIndex;
-      tank.airDecisionTimer = .28 + Math.random() * .42;
-      brain.decisions = (brain.decisions || 0) + 1;
+      tank.airDecisionTimer = .25 + Math.random() * .22;
+      tank.airPendingReward = 0;
+      tank.airBrain.decisions++;
+      if (gripper === 1) tryAirGrab(tank);
+      if (gripper === 2) dropAirBox(tank);
     }
 
     function airGrabberPoint(tank) {
@@ -4856,33 +4868,39 @@
       };
     }
 
-    function dropAirBox(tank, atHome = false) {
+    function airDropPoint(tank) {
+      const grabber = airGrabberPoint(tank);
+      const point = { x: clamp(grabber.x, 25, WORLD.w - 25), y: clamp(grabber.y, 25, WORLD.h - 25) };
+      return airClearLine(tank, point, 19) ? point : { x: tank.x, y: tank.y };
+    }
+
+    function dropAirBox(tank) {
       const box = game.air?.box;
       if (!box || box.carrierId !== tank.id) return;
-      const point = airGrabberPoint(tank);
-      const zone = game.air.zones[tank.airIndex];
+      const point = airDropPoint(tank);
       box.carrierId = null;
-      box.lastCarrierId = tank.id;
       box.stealLock = .45;
-      box.x = atHome ? zone.x : point.x;
-      box.y = atHome ? zone.y : point.y;
-      tank.airCarryingBox = null;
+      box.x = point.x;
+      box.y = point.y;
+      const delivery = 1 << tank.airIndex;
+      if (tank.alive && !(box.rewardedDeliveries & delivery) && airBoxInZone(point, box, game.air.zones[tank.airIndex])) {
+        box.rewardedDeliveries |= delivery;
+        tank.airPendingReward += .7;
+      }
+    }
+
+    function canAirGrab(tank, box) {
+      return box && box.carrierId !== tank.id && tank.airStealCooldown <= 0 && box.stealLock <= 0 &&
+        Math.hypot(box.x - tank.x, box.y - tank.y) <= (box.carrierId ? 54 : 44) && airClearLine(tank, box);
     }
 
     function tryAirGrab(tank) {
       const box = game.air?.box;
-      if (!box || tank.airAction !== "seek" || tank.airStealCooldown > 0 || box.carrierId === tank.id) return;
-      const target = box.carrierId ? game.tanks.find((candidate) => candidate.id === box.carrierId) : null;
-      const distance = Math.hypot((target?.x ?? box.x) - tank.x, (target?.y ?? box.y) - tank.y);
-      if (distance > (target ? 54 : 44) || box.stealLock > 0) return;
-      if (target) {
-        target.airCarryingBox = null;
-        target.airStealCooldown = .8;
-      }
-      box.lastCarrierId = box.carrierId;
+      if (!canAirGrab(tank, box)) return;
+      const previous = game.tanks.find((candidate) => candidate.id === box.carrierId);
+      if (previous) previous.airStealCooldown = .8;
       box.carrierId = tank.id;
       box.stealLock = .75;
-      tank.airCarryingBox = box.id;
       tank.airStealCooldown = .5;
       burst(tank.x, tank.y, tank.color, 7, 90);
     }
@@ -4892,71 +4910,23 @@
       tank.airDecisionTimer -= dt;
       tank.airStealCooldown = Math.max(0, tank.airStealCooldown - dt);
       if (tank.airDecisionTimer <= 0) chooseAirDecision(tank);
-      const air = game.air;
-      const box = air.box;
-      const zone = air.zones[tank.airIndex];
-      const carrying = box?.carrierId === tank.id;
-      const boxAtHome = box && !box.carrierId && Math.hypot(box.x - zone.x, box.y - zone.y) < zone.r - box.r;
-      let goalX = tank.x;
-      let goalY = tank.y;
-      let moving = true;
-      if (!box) {
-        tank.airAction = "wander";
-      }
-      if (tank.airAction === "seek" && box) {
-        const carrier = box.carrierId ? game.tanks.find((candidate) => candidate.id === box.carrierId) : null;
-        goalX = carrier?.x ?? box.x;
-        goalY = carrier?.y ?? box.y;
-      } else if (tank.airAction === "home") {
-        goalX = zone.x;
-        goalY = zone.y;
-      } else if (tank.airAction === "shoot" && boxAtHome) {
-        goalX = box.x;
-        goalY = box.y;
-        moving = false;
-      } else if (tank.airAction === "guard") {
-        const orbit = performance.now() * .00035 * (tank.airIndex % 2 ? -1 : 1) + tank.airIndex;
-        goalX = zone.x + Math.cos(orbit) * (zone.r + 55);
-        goalY = zone.y + Math.sin(orbit) * (zone.r + 55);
-      } else {
-        if (!tank.airWanderX || Math.hypot(tank.airWanderX - tank.x, tank.airWanderY - tank.y) < 55) {
-          tank.airWanderAngle += (Math.random() - .5) * 2.4;
-          tank.airWanderX = clamp(tank.x + Math.cos(tank.airWanderAngle) * (180 + Math.random() * 260), 100, WORLD.w - 100);
-          tank.airWanderY = clamp(tank.y + Math.sin(tank.airWanderAngle) * (180 + Math.random() * 260), 100, WORLD.h - 100);
-        }
-        goalX = tank.airWanderX;
-        goalY = tank.airWanderY;
-      }
-      if (carrying && tank.airAction === "home" && Math.hypot(tank.x - zone.x, tank.y - zone.y) < zone.r * .52) {
-        dropAirBox(tank, true);
-        moving = false;
-      }
-      const dx = goalX - tank.x;
-      const dy = goalY - tank.y;
-      const distance = Math.hypot(dx, dy) || 1;
-      const desiredAngle = Math.atan2(dy, dx);
-      tank.turretAngle = lerpAngle(tank.turretAngle, desiredAngle, clamp(dt * 5, 0, 1));
-      tank.speed = 180 * AIR_SPEEDS[tank.airSpeedChoice || 0];
-      if (moving && distance > 18) {
-        const moved = moveTank(tank, dx / distance, dy / distance, dt);
-        if (!moved) {
-          tank.airWanderAngle += Math.PI * (.35 + Math.random() * .5);
-          tank.airDecisionTimer = 0;
-        }
+      const { heading, speed, aim, shooting } = tank.airControl;
+      tank.speed = speed;
+      if (heading !== undefined && speed > 0) {
+        const x = tank.x, y = tank.y;
+        moveTank(tank, Math.cos(heading), Math.sin(heading), dt);
+        if (x === tank.x && y === tank.y) tank.airDecisionTimer = 0;
       } else {
         tank.vx = 0;
         tank.vy = 0;
       }
-      tryAirGrab(tank);
-      if (tank.airAction === "shoot" && boxAtHome) {
-        const aimError = Math.abs(Math.atan2(Math.sin(desiredAngle - tank.turretAngle), Math.cos(desiredAngle - tank.turretAngle)));
-        if (aimError < .18 && tank.reload <= 0) fire(tank);
-      }
+      tank.turretAngle = lerpAngle(tank.turretAngle, aim, clamp(dt * 14, 0, 1));
+      if (shooting && tank.reload <= 0) fire(tank);
     }
 
     function updateAirRespawn(tank, dt) {
       if (tank.alive) return false;
-      if (game.air?.box?.carrierId === tank.id) dropAirBox(tank, false);
+      if (game.air?.box?.carrierId === tank.id) dropAirBox(tank);
       if (!tank.airRespawnTimer) tank.airRespawnTimer = 3;
       tank.airRespawnTimer -= dt;
       if (tank.airRespawnTimer > 0) return true;
@@ -4972,6 +4942,7 @@
       tank.tookDamage = false;
       tank.airRespawnTimer = 0;
       tank.airDecisionTimer = 0;
+      tank.airSignal = null;
       game.wrecks = game.wrecks.filter((wreck) => wreck.tankId !== tank.id);
       burst(tank.x, tank.y, zone.color, 15, 145);
       return false;
@@ -4981,7 +4952,7 @@
       const oldLevel = tank.airLevel;
       tank.airScore += 1;
       tank.airBrain.totalScore = tank.airScore;
-      tank.airPendingReward += 1;
+      tank.airPendingReward += .3;
       applyAirGunUpgrade(tank);
       const leveled = tank.airLevel > oldLevel;
       burst(game.air.box.x, game.air.box.y, leveled ? "#69e7ff" : "#ffd166", leveled ? 34 : 22, leveled ? 280 : 190);
@@ -5002,7 +4973,7 @@
         game.bullets.splice(index, 1);
         if (!shooter?.alive || shooter.aiRole !== "airLearner") continue;
         const zone = game.air.zones[shooter.airIndex];
-        if (Math.hypot(box.x - zone.x, box.y - zone.y) < zone.r - box.r) {
+        if (airBoxInZone(box, box, zone)) {
           scoreAirBox(shooter);
           return;
         }
@@ -5056,12 +5027,13 @@
 
     function renderAirHud(force = false) {
       if (!game.air || (!force && game.state !== "air")) return;
-      airScores.innerHTML = game.tanks.filter((tank) => tank.aiRole === "airLearner").map((tank) => {
-        const next = 10 - tank.airScore % 10;
-        const action = tank.alive ? tank.airAction : `respawn ${Math.ceil(tank.airRespawnTimer || 3)}s`;
-        return `<div class="airScoreCard"><i class="airScoreColor" style="background:${tank.color}"></i><strong>${tank.name}</strong><b>${tank.airScore} pts</b><small>Level ${tank.airLevel} · ${next} to upgrade · ${action}</small></div>`;
-      }).join("");
-      airBoxTimer.textContent = game.air.box ? (game.air.box.carrierId ? "Box carried" : "Box active") : `Next box ${Math.max(1, Math.ceil(game.air.spawnTimer))}s`;
+      const markup = game.tanks.map((tank) =>
+        `<div class="airScoreCard"><i class="airScoreColor" aria-hidden="true" style="background:${tank.color}"></i><strong>${tank.name}</strong> <span>${tank.airScore} pts</span> <span class="airScoreLevel">Lv ${tank.airLevel}</span></div>`
+      ).join("");
+      if (markup !== game.air.hudMarkup) {
+        airScores.innerHTML = markup;
+        game.air.hudMarkup = markup;
+      }
     }
 
     function drawAirArena() {
@@ -5112,7 +5084,7 @@
       ctx.restore();
     }
 
-    function drawAirGrabbers() {
+    function drawAirGrabbers(scale) {
       if (!game.air) return;
       for (const tank of game.tanks) {
         if (!tank.alive || tank.aiRole !== "airLearner") continue;
@@ -5140,6 +5112,23 @@
         ctx.textAlign = "center";
         ctx.fillText(`L${tank.airLevel} · ${tank.airScore}`, tank.x, tank.y - 43);
         ctx.restore();
+        if (tank.airSignal && tank.airSignal.until > game.air.elapsed) {
+          ctx.save();
+          const above = tank.y > 95;
+          ctx.translate(tank.x, tank.y + (above ? -57 : 43));
+          ctx.scale(1 / scale, 1 / scale);
+          const y = above ? -20 : 0;
+          ctx.fillStyle = tank.airSignal.text === "yes" ? "#205649" : "#963750";
+          ctx.strokeStyle = "#fff7df";
+          ctx.lineWidth = 1.5;
+          roundRect(-18, y, 36, 19, 5); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#fff7df";
+          ctx.font = "900 11px system-ui";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(tank.airSignal.text.toUpperCase(), 0, y + 10);
+          ctx.restore();
+        }
       }
     }
 
@@ -10549,7 +10538,7 @@
       for (const strike of game.airstrikes) drawAirstrikeMissile(strike);
       if (game.mode === "siege") drawSiegeEffects();
       for (const tank of game.tanks) if (tank.alive) drawTank(tank);
-      if (game.mode === "air") drawAirGrabbers();
+      if (game.mode === "air") drawAirGrabbers(camera.scale);
       if (game.roundExit) for (const tank of game.tanks) if (tank.controller === "human" && !tank.alive) drawBrokenExitTank(tank.x, tank.y, tank.bodyAngle);
       for (const tank of game.tanks) if (tank.alive) drawHealth(tank);
       if (game.mode === "blueRoom") drawBlueRoomForceField();
@@ -13090,7 +13079,14 @@
         ctx.translate(0, -altitude);
       }
       ctx.rotate(bullet.angle);
-      if (bullet.type === "rocket") {
+      if (game.mode === "air" && bullet.type === "shell") {
+        ctx.fillStyle = "#24333b";
+        roundRect(-37, -6, 48, 12, 6); ctx.fill();
+        ctx.fillStyle = "#ffbe56";
+        roundRect(-34, -2, 29, 4, 2); ctx.fill();
+        ctx.fillStyle = "#fff7df";
+        roundRect(-7, -4, 16, 8, 4); ctx.fill();
+      } else if (bullet.type === "rocket") {
         ctx.fillStyle = bullet.himarsRocket ? "#8d41c7" : "#ef476f";
         roundRect(-10, -5, 24, 10, 5);
         ctx.fill();
@@ -13703,5 +13699,6 @@
     showScreen("garage");
     requestAnimationFrame(loop);
   </script>
+  <script src="./app-install.js" defer></script>
 </body>
 </html>
