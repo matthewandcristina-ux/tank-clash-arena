@@ -2170,12 +2170,12 @@
     const WORLD_AIR = { w: 1450, h: 900 };
     const AIR_BRAIN_STORAGE_KEY = "tank-clash-air-brains-v1";
     const AIR_HEADINGS = 12;
-    const AIR_MAX_SPEED = 180 * 1.28;
     const AIR_SPEEDS = [0, .45, .7, 1];
-    const AIR_SIGNALS = [null, "yes", "no"];
+    const AIR_SIGNALS = [null, "yes", "no", "stop"];
     const BLUE_ROOM_MAX_LEVEL = 50;
     const ORIGINAL_TANK_SPEED = 58;
     const ORIGINAL_SHELL_SPEED = 280;
+    const ORIGINAL_RELOAD_TIME = .58;
     const ELECTRIC_SPLIT_DURATION = 20;
     const ELECTRIC_SPLIT_SPEED_MULTIPLIER = 1.85;
     const ELECTRIC_SPLIT_SEPARATION = 54;
@@ -2682,7 +2682,7 @@
         hp: maxHp, maxHp, r: radius, speed: tankClass.speed + (upgrades.speed || 0) * 20,
         bulletSpeed: tankClass.bulletSpeed || (ORIGINAL_SHELL_SPEED + (upgrades.bulletSpeed || 0) * 55),
         bulletDamage: HULL_DAMAGE + (upgrades.damage || 0) * 8 + tankClass.damageBonus,
-        reloadTime: tankClass.reloadTime || Math.max(.34, .58 - (upgrades.reload || 0) * .055 - tankClass.reloadBonus),
+        reloadTime: tankClass.reloadTime || Math.max(.34, ORIGINAL_RELOAD_TIME - (upgrades.reload || 0) * .055 - tankClass.reloadBonus),
         shellCount: tankClass.shellCount || 1, shellRadius: tankClass.shellRadius || 7,
         laserGun: !!tankClass.laserGun, cannonGun: !!tankClass.cannonGun, rocketPod: !!tankClass.rocketPod,
         trackingRockets: !!upgrades.trackingRockets, waterGlide: !!tankClass.waterGlide, floatDodge: !!tankClass.floatDodge,
@@ -3696,7 +3696,8 @@
     const PLAYGROUND_WALL_COLOR = "#385664";
     const PLAYGROUND_FLOOR_COLOR = "#809ca5";
     const PLAYGROUND_SET_SIZE = 10;
-    const PLAYGROUND_COURSES = ["Cargo", "Target Range", "Timing", "Moving Walls", "Signal Chains"];
+    const PLAYGROUND_COURSES = ["Cargo", "Target Range", "Timing", "Moving Walls", "Signal Chains", "Echo Shift", "Deep Pits"];
+    const LEGACY_PLAYGROUND_COURSES = 5;
 
     function playgroundWall(x, y, w, h) { return { x, y, w, h }; }
     function playgroundPartition(x, top, bottom) {
@@ -3706,6 +3707,15 @@
     function playgroundRelay(id, x, y, kind = "signal") { return { id, x, y, kind }; }
     function playgroundGate(x, top, bottom, ...requires) { return { ...playgroundWall(x, top, 34, bottom - top), requires }; }
     function playgroundCrate(x, y) { return { x, y }; }
+    function playgroundRoom(title, spec = {}) {
+      return { title, width: 1120, height: 660, compact: true, start: { x: 130, y: 330 }, exit: { x: 1010, y: 330 }, walls: [], ...spec };
+    }
+
+    function playgroundDivider(room, x, center, size, ...requires) {
+      const top = center - size / 2, bottom = center + size / 2;
+      room.walls.push(playgroundWall(x, 0, 34, top), playgroundWall(x, bottom, 34, room.height - bottom));
+      (room.gates ||= []).push(playgroundGate(x, top, bottom, ...requires));
+    }
 
     const playgroundIntro = [
       {
@@ -3714,11 +3724,13 @@
         walls: playgroundPartition(550, 245, 415), gates: [playgroundGate(550, 245, 415, "A")], goal: ["A"]
       },
       {
-        title: "Two Keys, One Gate", objective: "Keep both plates weighted at the same time. Take one crate at a time.",
-        plates: [playgroundPlate("A", 380, 190), playgroundPlate("B", 380, 470)],
-        crates: [playgroundCrate(235, 150), playgroundCrate(235, 510)],
-        walls: [...playgroundPartition(610, 260, 400), playgroundWall(290, 274, 170, 112)],
-        gates: [playgroundGate(610, 260, 400, "A", "B")], goal: ["A", "B"]
+        title: "Fork in the Floor", width: 1120, height: 660, compact: true,
+        start: { x: 145, y: 330 }, exit: { x: 989, y: 190 },
+        plates: [playgroundPlate("A", 380, 190), playgroundPlate("B", 410, 469)],
+        crates: [playgroundCrate(235, 150)],
+        walls: [playgroundWall(610, 0, 34, 123), playgroundWall(610, 257, 34, 147), playgroundWall(610, 534, 34, 126),
+          playgroundWall(644, 313, 476, 34), playgroundWall(290, 274, 170, 112)],
+        gates: [playgroundGate(610, 123, 257, "A"), playgroundGate(610, 404, 534, "B")], goal: ["A"]
       }
     ];
 
@@ -3789,23 +3801,9 @@
       })
     ];
 
-    const playgroundStagePlans = [
-      ["First Steps", [1], [1], 176],
-      ["Cross Check", [1], [0], 170],
-      ["Switchback", [1, 1], [2, 0], 162],
-      ["Split Decision", [2, 1], [1, 2], 154],
-      ["Side Haul", [1, 2], [0, 2], 146],
-      ["Double Back", [2, 2], [2, 1], 138],
-      ["Three Turns", [1, 2, 1], [0, 2, 1], 130],
-      ["Long Haul", [2, 1, 2], [2, 0, 2], 122],
-      ["Tight Corners", [2, 2, 1], [2, 1, 0], 114],
-      ["Final Circuit", [2, 2, 2], [2, 0, 2], 106]
-    ];
-    const playgroundLevels = PLAYGROUND_COURSES.flatMap((course, set) =>
-      set === 0 ? playgroundCargo : playgroundStagePlans.map((plan, stage) => buildPlaygroundStage(course, set, stage, plan)));
-    const playgroundBonuses = [
+    const [playgroundEchoIntro, playgroundPitIntro] = [
       {
-        bonus: "echo", title: "Echo Shift", width: 1100, height: 660, compact: true,
+        echo: true, title: "Echo Shift: Second Self", width: 1100, height: 660, compact: true,
         start: { x: 123, y: 330 }, exit: { x: 990, y: 468 },
         walls: [...playgroundPartition(548, 270, 403), ...playgroundPartition(859, 403, 533),
           playgroundWall(336, 247, 100, 43), playgroundWall(651, 278, 105, 42)],
@@ -3816,7 +3814,7 @@
         ]
       },
       {
-        bonus: "pits", title: "Deep Pits", width: 1040, height: 640, compact: true,
+        title: "Deep Pits: First Crossing", width: 1040, height: 640, compact: true,
         start: { x: 130, y: 320 }, exit: { x: 935, y: 320 },
         walls: [playgroundWall(533, 304, 88, 34)],
         plates: [
@@ -3824,82 +3822,330 @@
           playgroundPlate("1", 245, 486, "bridge"),
           playgroundPlate("2", 618, 523, "bridge")
         ],
-        trenches: [{ x: 340, w: 128, row: 1, switchId: "1" }, { x: 706, w: 126, row: 3, switchId: "2" }],
+        trenches: [playgroundTrench(340, 128, 1, "1"), playgroundTrench(706, 126, 3, "2")],
         goal: ["1", "2"]
       }
     ];
+    const playgroundLevels = [...playgroundCargo, ...playgroundRange(), ...playgroundTiming(), ...playgroundMovingWalls(),
+      ...playgroundSignalChains(), ...playgroundEchoCourse(), ...playgroundPitCourse()];
     const playgroundProgress = loadPlaygroundProgress();
 
-    function buildPlaygroundStage(course, set, stage, [name, crateCounts, exits, opening]) {
-      const room = { title: `${course}: ${name}`, crates: [], plates: [], relays: [], walls: [], gates: [], movers: [] };
-      const lanes = [150, 330, 510];
-      let relayNumber = 0;
-      for (let i = 0; i < crateCounts.length; i++) {
-        const left = 45 + i * 414, right = left + 380;
-        const lane = (exits[i] + set) % lanes.length;
-        const gateY = lanes[lane];
-        const top = gateY - opening / 2, bottom = gateY + opening / 2;
-        const requires = [];
-        const cargoLane = (lane + (stage % 2 ? 1 : 2)) % lanes.length;
-        for (let n = 0; n < crateCounts[i]; n++) {
-          const source = (cargoLane + n) % lanes.length;
-          const crossed = stage >= 2 && n === 0;
-          const target = crossed ? (cargoLane + 2) % lanes.length : source;
-          const key = String.fromCharCode(65 + room.crates.length);
-          room.crates.push(playgroundCrate(left + 119, lanes[source]));
-          room.plates.push(playgroundPlate(key, left + 215, lanes[target], stage >= 6 && n === 0 ? "latch" : "weight"));
-          requires.push(key);
-        }
-        const addTimedGate = set >= 2 && (i === crateCounts.length - 1 || stage >= 6);
-        const addMovingWall = set >= 3 && (i === crateCounts.length - 1 || stage >= 5);
-        if (stage >= 2) {
-          for (const y of stage >= 7 ? [224, 414] : [(stage + i) % 2 ? 414 : 224]) {
-            room.walls.push(playgroundWall(left + 101, y, stage >= 5 ? 145 : 110, 32));
-          }
-        }
-        if (set >= 1 && (i === 0 || stage >= 3 || set >= 4)) {
-          const numberOfTargets = 1 + (set >= 4 || stage >= 7 ? 1 : 0);
-          for (let n = 0; n < numberOfTargets; n++) {
-            const key = String(++relayNumber);
-            const y = (stage + i + n) % 2 === 0 ? 94 : 566;
-            room.relays.push({ ...playgroundRelay(key, left + 220, y, set >= 4 ? "ordered" : "signal"), group: i });
-            requires.push(key);
-          }
-        }
-        if (addTimedGate) {
-          const key = `T${i + 1}`;
-          const offset = (gateY < 330 || (gateY === 330 && i % 2 === 0)) ? 1 : -1;
-          room.plates.push(playgroundPlate(key, right - 102, gateY + offset * (80 + stage * 3), "timer", 2.35 - stage * .06));
-          requires.push(key);
-        }
-        if (addMovingWall) {
-          room.movers.push({
-            ...playgroundWall(right - 42, gateY - 30, 34, 72 + stage * 2),
-            axis: "y", travel: (gateY <= 330 ? 1 : -1) * 142, period: 4.2 - stage * .09
-          });
-        }
-        room.walls.push(...playgroundPartition(right, top, bottom));
-        room.gates.push(playgroundGate(right, top, bottom, ...requires));
+    function playgroundGlassPuzzle(title, { slope = .42, hall = 530, power = "", twin = false, annex = false,
+      shutter = false, revealPad = false, width = 1160 } = {}) {
+      const room = playgroundRoom(title, { width, plates: [], crates: [], relays: [], windows: [], movers: [], gates: [], goal: ["1"] });
+      const first = twin ? 420 : 455, thick = twin ? 94 : 108;
+      const entry = slope > 0 ? (hall > 330 ? 235 : 282) : (hall > 330 ? 367 : 405);
+      const line = (x) => entry + slope * (x - first);
+      const requires = power ? [power === "relay" ? "0" : "B"] : [];
+      function addWindow(x, lane, key) {
+        const top = lane - 66, bottom = lane + 66;
+        const y = lane > 330 ? 0 : bottom, h = lane > 330 ? top : room.height - bottom;
+        room.windows.push({ ...playgroundWall(x, y, thick, h), entry: line(x), exit: line(x + thick), slit: twin ? 15 : 20, power: requires });
+        room.walls.push(lane > 330 ? playgroundWall(x, bottom, thick, room.height - bottom) : playgroundWall(x, 0, thick, top));
+        room.gates.push({ ...playgroundWall(x, top, thick, bottom - top), requires: [key] });
       }
-      const lastGate = room.gates[room.gates.length - 1];
-      room.width = Math.max(PLAYGROUND_SIZE.w, lastGate.x + 190);
-      room.exit = { x: room.width - 126, y: lastGate.y + lastGate.h / 2 };
+      const release = revealPad ? "A" : "1";
+      addWindow(first, hall, release);
+      if (twin) addWindow(670, room.height - hall, "1");
+      const tx = twin ? 891 : 719;
+      room.relays.push(playgroundRelay("1", tx, line(tx)));
+      if (power === "relay") room.relays.unshift(playgroundRelay("0", 293, hall > 330 ? 431 : 224, "flip"));
+      else if (power === "weight") {
+        room.crates.push(playgroundCrate(148, 236));
+        room.plates.push(playgroundPlate("B", 282, 170));
+      } else if (power) {
+        const plateY = clamp(line(205) + (slope > 0 ? 116 : -112), 75, 585);
+        room.plates.push(playgroundPlate("B", 205, plateY, power, 2.3));
+      }
+      if (shutter) room.movers.push({ ...playgroundWall(tx - 74, line(tx - 74) - 86, 26, 118), axis: "y", travel: 179, period: 3.6 });
+      if (revealPad) {
+        room.plates.push({ ...playgroundPlate("A", 305, 478), reveal: ["1"] });
+        room.goal.push("A");
+        if (!room.crates.length) room.crates.push(playgroundCrate(148, 236));
+      }
+      room.exit = { x: width - 114, y: twin ? room.height - hall : hall };
+      if (annex) {
+        const boundary = twin ? 938 : 862;
+        const lane = hall > 330 ? 165 : 480;
+        playgroundDivider(room, boundary, lane, 134, ...room.goal);
+        room.exit.y = lane;
+        room.exit.reveal = room.goal;
+        room.secretRooms = [{ ...playgroundWall(boundary + 34, 0, width - boundary - 34, room.height), reveal: room.goal }];
+      }
       return room;
     }
 
+    function playgroundBankPuzzle(title, { top = true, power = false, chain = false, shutter = false } = {}) {
+      const railY = top ? 54 : 590, targetY = top ? 350 : 302;
+      const room = playgroundRoom(title, {
+        start: { x: 145, y: top ? 390 : 270 }, exit: { x: 1010, y: top ? 505 : 160 },
+        walls: [top ? playgroundWall(488, 197, 34, 463) : playgroundWall(488, 0, 34, 460)],
+        reflectors: [playgroundWall(118, railY, 818, 16)],
+        plates: power ? [playgroundPlate("B", 263, top ? 470 : 190, "driverLatch")] : [],
+        relays: [{ ...playgroundRelay("1", 775, targetY), bank: true, reveal: power ? ["B"] : [] }], goal: ["1"]
+      });
+      if (chain) {
+        room.relays.push({ ...playgroundRelay("2", 692, top ? 515 : 143, "flip"), reveal: ["1"] });
+        room.goal.push("2");
+      }
+      if (shutter) room.movers = [{ ...playgroundWall(570, top ? 100 : 464, 28, 102), axis: "y", travel: top ? 146 : -146, period: 3.7 }];
+      playgroundDivider(room, 895, room.exit.y, 137, ...room.goal);
+      return room;
+    }
+
+    function playgroundRange() {
+      const open = playgroundRoom("Target Range: Crosshairs", {
+        walls: [playgroundWall(367, 0, 34, 228), playgroundWall(367, 390, 34, 270)],
+        relays: [playgroundRelay("1", 610, 255)], goal: ["1"]
+      });
+      playgroundDivider(open, 775, 330, 155, "1");
+      return [open,
+        playgroundGlassPuzzle("Target Range: Slanted Glass", { slope: -.46, power: "weight" }),
+        playgroundBankPuzzle("Target Range: Off the Rail"),
+        playgroundGlassPuzzle("Target Range: The Missing Room", { slope: -.42, hall: 145, annex: true }),
+        playgroundGlassPuzzle("Target Range: Crossfire", { power: "relay" }),
+        playgroundGlassPuzzle("Target Range: Holding Pattern", { hall: 150, slope: -.38, power: "pilotTimer" }),
+        playgroundGlassPuzzle("Target Range: Double Slit", { twin: true }),
+        playgroundBankPuzzle("Target Range: Moving Reflection", { top: false, power: true, shutter: true }),
+        playgroundGlassPuzzle("Target Range: Power Swap", { slope: -.4, power: "weight", revealPad: true, shutter: true }),
+        playgroundGlassPuzzle("Target Range: Long Angle", { twin: true, slope: -.4, hall: 145, power: "relay", annex: true })];
+    }
+
+    function playgroundTiming() {
+      const stages = [
+        ["First Bell", 330, 2.6], ["Wrong Turn", 475, 2.2, "baffle"], ["Second Wind", 190, 2.25, "double"],
+        ["Wait for It", 370, 1.35, "inverse"], ["Starting Gun", 475, 2.45, "pulse"],
+        ["Change Trains", 165, 2.0, "double"], ["Loaned Time", 460, 2.25, "cargo"],
+        ["Rush Hour", 192, 1.85, "mover"], ["Short Fuse", 456, 2.3, "pulseDouble"], ["Two Clocks", 175, 1.93, "doubleMover"]
+      ];
+      return stages.map(([name, lane, seconds, type]) => {
+        const upper = lane <= 330, other = upper ? 488 : 172, x = 506;
+        const room = playgroundRoom(`Timing: ${name}`, { plates: [], relays: [], movers: [], exit: { x: 1008, y: lane } });
+        if (type === "inverse") {
+          room.relays.push({ ...playgroundRelay("T", 356, lane - 107, "pulse"), seconds, latch: "wake" });
+          room.goal = ["wake"];
+          playgroundDivider(room, x, lane, 143, "wake", "!T");
+        } else {
+          if (type?.startsWith("pulse")) {
+            room.relays.push({ ...playgroundRelay("T", 430, lane + (upper ? 105 : -105), "pulse"), seconds });
+            room.walls.push(playgroundWall(316, upper ? 365 : 228, 28, 69));
+          } else {
+            const cargo = type === "cargo";
+            room.plates.push(playgroundPlate("T", 333, lane + (upper ? 72 : -72), cargo ? "cargoTimer" : "pilotTimer", seconds));
+            if (cargo) room.crates = [playgroundCrate(196, 242)];
+          }
+          playgroundDivider(room, x, lane, type === "doubleMover" ? 112 : 130, "T");
+        }
+        if (["double", "pulseDouble", "doubleMover"].includes(type)) {
+          room.plates.push(playgroundPlate("U", 678, other + (upper ? -76 : 74), "pilotTimer", seconds + .12));
+          playgroundDivider(room, 823, other, 122, "U");
+          room.exit.y = other;
+        }
+        if (type === "baffle") room.walls.push(playgroundWall(233, 328, 35, 126));
+        if (["mover", "doubleMover"].includes(type)) room.movers.push({
+          ...playgroundWall(560, lane - 36, 28, 80), axis: "y", travel: 172, period: 3.5
+        });
+        return room;
+      });
+    }
+
+    function playgroundMovingWalls() {
+      return [
+        ["Passing Lane", 325, "gap"], ["Drawbridge", 175, "hall"], ["Freeze Frame", 465, "catch"],
+        ["Shutter Test", 314, "shot"], ["Last Train", 174, "rail"], ["Wheel Chock", 480, "cargo"],
+        ["Double Exposure", 187, "shotPair"], ["Wrong-Side Door", 466, "reverse"],
+        ["Packed Platform", 168, "cross"], ["Interlock", 469, "final"]
+      ].map(([name, lane, type]) => {
+        const side = lane < 330 ? 1 : -1, offset = side * 150;
+        const room = playgroundRoom(`Moving Walls: ${name}`, {
+          exit: { x: 1013, y: lane }, plates: [], relays: [], movers: []
+        });
+        const target = ["shot", "shotPair", "reverse", "final"].includes(type);
+        const paired = ["hall", "shotPair", "cross", "final"].includes(type);
+        const pause = type === "catch" || type === "cargo";
+        const second = 660 - lane;
+        const keys = [];
+        if (target) {
+          room.relays.push(playgroundRelay("1", 403, lane, type === "reverse" ? "flip" : "signal"));
+          keys.push("1");
+        }
+        if (pause) {
+          room.plates.push(playgroundPlate("A", 324, lane + side * 128, type === "cargo" ? "weight" : "driverToggle"));
+          if (type === "cargo") room.crates = [playgroundCrate(164, 259)];
+        }
+        playgroundDivider(room, 500, lane, type === "gap" ? 155 : 130, ...keys);
+        if (type === "reverse") {
+          room.relays.push(playgroundRelay("2", 671, 330, "flip"));
+          playgroundDivider(room, 813, second, 132, "2");
+          room.exit.y = second;
+        }
+        room.movers.push({ ...playgroundWall(target ? 356 : 535, lane - 53, 31, 111), axis: "y", travel: offset, period: 3.9,
+          pause: pause ? ["A"] : undefined });
+        if (pause) room.goal = ["A"];
+        if (paired) {
+          const keys2 = [];
+          if (target) {
+            room.relays.push(playgroundRelay("2", 736, second)); keys2.push("2");
+          }
+          playgroundDivider(room, 824, second, 123, ...keys2);
+          room.movers.push({ ...playgroundWall(700, second - 49, 31, 104), axis: "y", travel: -offset, period: 3.35 });
+          room.exit.y = second;
+        }
+        if (["rail", "cross"].includes(type)) room.movers.push({ ...playgroundWall(658, 310, 143, 30), axis: "x", travel: -114, period: 4.1 });
+        return room;
+      });
+    }
+
+    function playgroundSignalChains() {
+      return [
+        ["In Order", 2, 347, "open"], ["Turnabout", 3, 512, "alcove"], ["The Negative", 2, 185, "flip"],
+        ["Handwritten Code", 3, 178, "reveal"], ["Blind Switch", 2, 490, "annex"],
+        ["Over and Back", 3, 177, "alcove"], ["Relay Race", 3, 467, "pulse"],
+        ["Reflected Signal", 3, 521, "bank"], ["Double Input", 4, 176, "reveal"], ["Last Light", 4, 491, "annex"]
+      ].map(([name, count, lane, type]) => {
+        const room = playgroundRoom(`Signal Chains: ${name}`, { plates: [], relays: [], exit: { x: 1010, y: lane } });
+        const high = lane < 330, coordinates = [[252, high ? 490 : 165], [475, high ? 186 : 479], [454, high ? 480 : 166], [318, 327]];
+        room.goal = coordinates.slice(0, count).map(([x, y], i) => {
+          const id = String(i + 1);
+          const relay = { ...playgroundRelay(id, x, y, "ordered"), group: 0 };
+          if (type === "reveal" && i > 0) relay.reveal = [String(i)];
+          if (type === "bank" && i === count - 1) relay.bank = true;
+          room.relays.push(relay);
+          return id;
+        });
+        const pathKeys = [...room.goal];
+        if (type === "alcove") room.walls.push(playgroundWall(356, 245, 35, 169), playgroundWall(195, high ? 389 : 227, 154, 32));
+        if (type === "flip") {
+          room.relays.unshift(playgroundRelay("X", 246, 272, "flip"));
+          room.relays[1].reveal = ["X"];
+          pathKeys.push("!X");
+          room.goal.push("!X");
+        }
+        if (type === "pulse") {
+          room.relays.push({ ...playgroundRelay("T", 516, lane - 98, "pulse"), seconds: 2.1, reveal: [...room.goal] });
+          pathKeys.push("T");
+        }
+        if (type === "bank") room.reflectors = [playgroundWall(125, 66, 435, 15)];
+        playgroundDivider(room, 600, lane, 134, ...pathKeys);
+        if (type === "annex") {
+          room.relays.push(playgroundRelay("F", 751, 660 - lane, "flip"));
+          playgroundDivider(room, 858, 660 - lane, 131, "F");
+          room.exit.y = 660 - lane;
+          room.exit.reveal = ["F"];
+          room.secretRooms = [{ ...playgroundWall(892, 0, 228, 660), reveal: ["F"] }];
+        }
+        return room;
+      });
+    }
+
+    function playgroundEchoCourse() {
+      const stages = [
+        ["Shadow Switch", 306, "hold"], ["Split Note", 188, "trail"], ["Hold the Lift", 480, "timer"],
+        ["Ghost in the Glass", 146, "glass"], ["Late Arrival", 471, "race"], ["Shadow Squeeze", 193, "moving"],
+        ["Trading Places", 469, "double"], ["Crossed Wires", 204, "triple"], ["Out of Phase", 470, "final"]
+      ];
+      return [playgroundEchoIntro, ...stages.map(([name, lane, type]) => {
+        if (type === "glass") return { ...playgroundGlassPuzzle(`Echo Shift: ${name}`, { slope: -.4, hall: lane, power: "echo", annex: true }), echo: true };
+        const above = lane < 330, other = above ? 485 : 172;
+        const trail = ["trail", "triple", "final"].includes(type);
+        const timed = ["race", "final"].includes(type);
+        const room = playgroundRoom(`Echo Shift: ${name}`, { echo: true, recordSeconds: trail ? 8 : 6,
+          plates: [], movers: [], exit: { x: 1010, y: lane } });
+        room.plates.push(playgroundPlate("A", 251, above ? 456 : 200, timed || type === "timer" ? "echoTimer" : trail ? "echoLatch" : "echo", timed ? 1.45 : 2.2));
+        const keys = ["A"];
+        if (trail) {
+          room.plates.push(playgroundPlate("C", 363, above ? 211 : 450, type === "final" ? "echoTimer" : "echoLatch", 1.45));
+          keys.push("C");
+        }
+        if (["hold", "race", "triple", "final"].includes(type)) {
+          room.plates.push(playgroundPlate("B", 434, lane + (above ? 84 : -84), "pilotTimer", 1.55));
+          keys.push("B");
+        }
+        if (type === "trail") room.walls.push(playgroundWall(300, 283, 40, 90));
+        playgroundDivider(room, 540, lane, type === "hold" ? 150 : 124, ...keys);
+        if (["double", "triple", "moving", "final"].includes(type)) {
+          room.plates.push(playgroundPlate("D", 708, above ? 189 : 487, "echo"), playgroundPlate("E", 784, other, "pilotTimer", 1.62));
+          playgroundDivider(room, 857, other, 123, "D", "E");
+          room.exit.y = other;
+        }
+        if (type === "moving" || type === "final") room.movers.push({ ...playgroundWall(631, lane - 43, 32, 88), axis: "y", travel: above ? 134 : -134, period: 3.9 });
+        return room;
+      })];
+    }
+
+    function playgroundTrench(offset, depth, lane, ...ids) {
+      return { offset, depth, cells: Array.from({ length: 5 }, (_, i) => i === lane ? ids : null) };
+    }
+
+    function playgroundPitCourse() {
+      const stages = [
+        ["False Floor", [2], "hidden"], ["Sideways", [3], "horizontal"], ["Stepping Switch", [1, 3], "latch"],
+        ["Quick Crossing", [2, 1], "timer"], ["Moving Pier", [3, 2], "mover"],
+        ["Dead End", [1, 3], "flip"], ["Borrowed Bridge", [3, 1], "cargo"],
+        ["Island Hop", [1, 3, 2], "maze"], ["Fault Line", [2, 1, 3], "final"]
+      ];
+      return [playgroundPitIntro, ...stages.map(([name, lanes, type]) => {
+        const room = playgroundRoom(`Deep Pits: ${name}`, { plates: [], relays: [], trenches: [], movers: [] });
+        const horizontal = type === "horizontal";
+        if (horizontal) {
+          room.start.y = 170;
+          room.exit = { x: 962, y: 530 };
+          room.plates.push(playgroundPlate("?", 129, 100, "survey"), playgroundPlate("1", 302, 208, "bridge"));
+          room.trenches.push({ ...playgroundTrench(298, 123, lanes[0], "1"), horizontal: true });
+          room.walls.push(playgroundWall(494, 106, 33, 128), playgroundWall(746, 460, 34, 200));
+          return room;
+        }
+        const offsets = lanes.length === 3 ? [319, 568, 823] : [350, 721];
+        const laneY = (lane) => (lane + .5) * room.height / 5;
+        room.plates.push(playgroundPlate("?", 137, 116, "survey"));
+        const cargo = type === "cargo";
+        if (cargo) room.crates = [playgroundCrate(147, 382)];
+        for (let i = 0; i < lanes.length; i++) {
+          const [id, x, y] = [String(i + 1), offsets[i] - (i === 0 ? 104 : 77), laneY(lanes[i])];
+          const depth = lanes.length === 3 ? 103 : 129;
+          const trench = playgroundTrench(offsets[i], depth, lanes[i], id);
+          if (type === "flip" && i === 1) {
+            room.relays.push(playgroundRelay(id, x - 50, y - 89, "flip"));
+            trench.cells[1] = ["!2"];
+            room.goal = ["2"];
+          } else {
+            const timer = type === "timer" || (type === "final" && i === 2);
+            const maze = type === "maze" || type === "final";
+            const padX = maze && i === 2 ? offsets[i] - 30 : x;
+            const padY = maze && i === 1 ? y + (lanes[i] < 3 ? 40 : -30) : y + (lanes[i] < 3 ? 57 : -57);
+            const pad = playgroundPlate(id, padX, padY, timer ? "pilotTimer" : cargo && i === 0 ? "weight" : "bridge", timer ? 2.25 : 0);
+            room.plates.push(pad);
+          }
+          room.trenches.push(trench);
+        }
+        if (type === "mover") room.movers.push({ ...playgroundWall(557, 236, 35, 91), axis: "y", travel: 235, period: 4.4 });
+        if (type === "maze" || type === "final") {
+          room.walls.push(playgroundWall(479, 275, 37, 109), playgroundWall(728, 408, 35, 125));
+          if (type === "final") room.movers.push({ ...playgroundWall(950, 311, 29, 115), axis: "y", travel: 160, period: 3.9 });
+        }
+        room.exit.y = laneY(lanes[lanes.length - 1]);
+        return room;
+      })];
+    }
+
     function loadPlaygroundProgress() {
+      const clears = PLAYGROUND_COURSES.map(() => 0);
       try {
         const campaign = localStorage.getItem(PLAYGROUND_KEY);
         const saved = JSON.parse(campaign || localStorage.getItem("tank-clash-playground-v1")) || {};
-        return {
-          hatch: saved.hatch === true,
-          cleared: clamp(Math.floor(Number(saved.cleared) || 0), 0, campaign ? playgroundLevels.length : playgroundIntro.length),
-          bonusCleared: playgroundBonuses.filter((level) => Array.isArray(saved.bonusCleared) &&
-            saved.bonusCleared.includes(level.bonus)).map((level) => level.bonus),
-          goldenClaimed: [...new Set(Array.isArray(saved.goldenClaimed) ? saved.goldenClaimed.filter((index) =>
-            Number.isInteger(index) && index >= 0 && index < playgroundLevels.length + playgroundBonuses.length) : [])]
-        };
-      } catch { return { hatch: false, cleared: 0, bonusCleared: [], goldenClaimed: [] }; }
+        const modern = Array.isArray(saved.clears);
+        const formerLimit = LEGACY_PLAYGROUND_COURSES * PLAYGROUND_SET_SIZE;
+        const formerClears = clamp(Math.floor(Number(saved.cleared) || 0), 0, campaign ? formerLimit : playgroundIntro.length);
+        for (let set = 0; set < clears.length; set++) {
+          if (modern) clears[set] = clamp(Math.floor(Number(saved.clears[set]) || 0), 0, PLAYGROUND_SET_SIZE);
+          else if (set < LEGACY_PLAYGROUND_COURSES) clears[set] = clamp(formerClears - set * PLAYGROUND_SET_SIZE, 0, PLAYGROUND_SET_SIZE);
+          else if (Array.isArray(saved.bonusCleared)) clears[set] = Number(saved.bonusCleared.includes(set === LEGACY_PLAYGROUND_COURSES ? "echo" : "pits"));
+        }
+        const claims = Array.isArray(saved.goldenClaimed) ? saved.goldenClaimed.filter((index) =>
+          Number.isInteger(index) && index >= 0 && index < (modern ? playgroundLevels.length : formerLimit + 2)) : [];
+        const goldenClaimed = [...new Set(claims.map((index) => !modern && index === formerLimit + 1 ? formerLimit + PLAYGROUND_SET_SIZE : index))];
+        return { hatch: saved.hatch === true, clears, goldenClaimed };
+      } catch { return { hatch: false, clears, goldenClaimed: [] }; }
     }
 
     function savePlaygroundProgress() {
@@ -3974,12 +4220,15 @@
       input[0].firing = false;
     }
 
+    function playgroundStageOpen(index) {
+      const set = Math.floor(index / PLAYGROUND_SET_SIZE), stage = index % PLAYGROUND_SET_SIZE;
+      return !!playgroundLevels[index] && stage <= playgroundProgress.clears[set] &&
+        (set === 0 || set >= LEGACY_PLAYGROUND_COURSES || playgroundProgress.clears[set - 1] === PLAYGROUND_SET_SIZE);
+    }
+
     function enterPlaygroundLevel(index) {
-      if (!Number.isInteger(index) || index < 0) return;
-      const level = index < playgroundLevels.length
-        ? index <= playgroundProgress.cleared && playgroundLevels[index]
-        : playgroundBonuses[index - playgroundLevels.length];
-      if (!level) return;
+      if (!Number.isInteger(index) || index < 0 || !playgroundStageOpen(index)) return;
+      const level = playgroundLevels[index];
       clearPlaygroundInput();
       Object.assign(WORLD, { w: level.width || PLAYGROUND_SIZE.w, h: level.height || PLAYGROUND_SIZE.h });
       Object.assign(game, {
@@ -4002,19 +4251,23 @@
         crates: (level.crates || []).map((crate) => ({ ...crate })),
         plates: (level.plates || []).map((plate) => ({ ...plate, remaining: 0 })),
         relays: level.relays || [],
+        relayTimers: Object.create(null),
+        windows: level.windows || [],
+        reflectors: level.reflectors || [],
         gates: (level.gates || []).map((gate) => ({ ...gate, open: false })),
         movers: (level.movers || []).map((mover) => ({ ...mover, base: mover[mover.axis] }))
       };
-      if (level.bonus === "echo") {
+      if (level.echo) {
         game.playground.echo = { recording: false, frames: [], tank: null, t: 0, frame: 0 };
       }
-      if (level.bonus === "pits") {
-        const tileHeight = WORLD.h / 5;
-        game.playground.pits = level.trenches.flatMap((trench) => Array.from({ length: 5 }, (_, row) => ({
-          ...playgroundWall(trench.x, row * tileHeight, trench.w, tileHeight),
-          bridge: row === trench.row ? trench.switchId : null,
-          crack: null
-        })));
+      if (level.trenches) {
+        game.playground.pits = level.trenches.flatMap(({ horizontal, offset, depth, cells }) => {
+          const length = (horizontal ? WORLD.w : WORLD.h) / cells.length;
+          return cells.map((requires, lane) => ({
+            ...(horizontal ? playgroundWall(lane * length, offset, length, depth) : playgroundWall(offset, lane * length, depth, length)),
+            bridge: requires, horizontal, crack: null
+          }));
+        });
       }
       fitPlaygroundRoom(game.playground);
       updatePlaygroundDevices(game.playground, 0);
@@ -4034,7 +4287,19 @@
     }
 
     function playgroundPowered(room) {
-      return (room.level.goal || []).every((id) => playgroundSignal(room, id));
+      return playgroundVisible(room, room.exit) && playgroundRequirements(room, room.level.goal);
+    }
+
+    function playgroundRequirements(room, ids) {
+      return (ids || []).every((id) => playgroundSignal(room, id));
+    }
+
+    function playgroundVisible(room, device) {
+      return playgroundRequirements(room, device.reveal);
+    }
+
+    function playgroundBridgeOpen(room, pit) {
+      return pit.bridge !== null && playgroundRequirements(room, pit.bridge);
     }
 
     function playgroundBoxOverlap(x, y, r, wall) {
@@ -4055,17 +4320,33 @@
     }
 
     function updatePlaygroundDevices(room, dt) {
+      for (const key of Object.keys(room.relayTimers)) {
+        room.relayTimers[key] = Math.max(0, room.relayTimers[key] - dt);
+        room.signals[key] = room.relayTimers[key] > 0;
+      }
       for (const plate of room.plates) {
+        if (!playgroundVisible(room, plate)) {
+          room.signals[plate.id] = false;
+          plate.remaining = 0;
+          continue;
+        }
         const loaded = room.crates.some((crate) => crate !== room.carrying && playgroundCrateOnPlate(crate, plate));
         const onPlate = Math.hypot(plate.x - room.tank.x, plate.y - room.tank.y) <= 33;
-        if (plate.kind === "survey" || plate.kind === "bridge") {
+        if (plate.kind === "driverToggle") {
+          if (onPlate && !plate.held) room.signals[plate.id] = !room.signals[plate.id];
+          plate.held = onPlate;
+        } else if (["survey", "bridge", "driverLatch"].includes(plate.kind)) {
           if (onPlate && !room.signals[plate.id]) {
             room.signals[plate.id] = true;
             playTone(plate.kind === "survey" ? 420 : 262, .14, "triangle", .2);
           }
-        } else if (plate.kind === "echo") {
+        } else if (plate.kind.startsWith("echo")) {
           const ghost = room.echo?.tank;
-          room.signals[plate.id] = !!ghost && Math.hypot(plate.x - ghost.x, plate.y - ghost.y) <= 33;
+          const pressed = !!ghost && Math.hypot(plate.x - ghost.x, plate.y - ghost.y) <= 33;
+          if (plate.kind === "echoTimer") {
+            plate.remaining = pressed ? plate.seconds : Math.max(0, plate.remaining - dt);
+            room.signals[plate.id] = plate.remaining > 0;
+          } else room.signals[plate.id] = pressed || (plate.kind === "echoLatch" && !!room.signals[plate.id]);
         } else if (plate.kind === "timer" || plate.kind === "cargoTimer" || plate.kind === "pilotTimer") {
           const pressed = loaded || (plate.kind !== "cargoTimer" && onPlate);
           plate.remaining = pressed ? plate.seconds : Math.max(0, plate.remaining - dt);
@@ -4079,12 +4360,14 @@
           (gate.open && playgroundOccupied(room, gate));
       }
       for (const mover of room.movers) {
-        const phase = (1 - Math.cos(room.elapsed * Math.PI * 2 / mover.period)) / 2;
+        if (mover.pause && playgroundRequirements(room, mover.pause)) continue;
+        mover.clock = (mover.clock || 0) + dt;
+        const phase = (1 - Math.cos(mover.clock * Math.PI * 2 / mover.period)) / 2;
         const target = mover.base + mover.travel * phase;
         const candidate = { ...mover, [mover.axis]: mover[mover.axis] + clamp(target - mover[mover.axis], -220 * dt, 220 * dt) };
         if (!playgroundOccupied(room, candidate)) mover[mover.axis] = candidate[mover.axis];
       }
-      game.obstacles = [...room.walls, ...room.movers, ...room.gates.filter((gate) => !gate.open)];
+      game.obstacles = [...room.walls, ...room.windows, ...room.reflectors, ...room.movers, ...room.gates.filter((gate) => !gate.open)];
     }
 
     function usePlaygroundAction() {
@@ -4124,7 +4407,7 @@
       if (echo.recording) {
         echo.t += dt;
         echo.frames.push(playgroundEchoPose(room.tank, echo.t));
-        if (echo.t >= 6) releasePlaygroundEcho(room);
+        if (echo.t >= (room.level.recordSeconds || 6)) releasePlaygroundEcho(room);
       } else if (echo.tank && echo.frame < echo.frames.length - 1) {
         echo.t += dt;
         while (echo.frame + 1 < echo.frames.length && echo.frames[echo.frame + 1].t <= echo.t) echo.frame++;
@@ -4148,7 +4431,7 @@
         return true;
       }
       for (const pit of room.pits) {
-        if (pit.bridge && room.signals[pit.bridge]) continue;
+        if (playgroundBridgeOpen(room, pit)) continue;
         const overPit = pointInRect(room.tank.x, room.tank.y, pit);
         if (pit.crack === null && overPit) {
           pit.crack = 0;
@@ -4219,6 +4502,10 @@
     function hitPlaygroundRelay(room, relay) {
       if (relay.kind === "flip") {
         room.signals[relay.id] = !room.signals[relay.id];
+      } else if (relay.kind === "pulse") {
+        room.relayTimers[relay.id] = relay.seconds;
+        room.signals[relay.id] = true;
+        if (relay.latch) room.signals[relay.latch] = true;
       } else if (relay.kind === "ordered") {
         const sequence = room.relays.filter((item) => item.kind === "ordered" && item.group === relay.group);
         if (relay === sequence.find((item) => !room.signals[item.id])) {
@@ -4233,18 +4520,54 @@
       playTone(room.signals[relay.id] ? 560 : 240, .14, "triangle", .2);
     }
 
+    function playgroundWindowLine(window, x) {
+      return window.entry + (window.exit - window.entry) * clamp((x - window.x) / window.w, 0, 1);
+    }
+
+    function playgroundShotBlocked(room, shot) {
+      return game.obstacles.some((wall) => {
+        if (!playgroundBoxOverlap(shot.x, shot.y, shot.r, wall)) return false;
+        return !wall.slit || !playgroundRequirements(room, wall.power) ||
+          Math.abs(shot.y - playgroundWindowLine(wall, shot.x)) + shot.r > wall.slit;
+      });
+    }
+
+    function bouncePlaygroundShot(room, shot, x, y) {
+      if (shot.playgroundBounce) return false;
+      for (const rail of room.reflectors) {
+        const r = shot.r;
+        const hit = segmentRectHitPoint(x, y, shot.x, shot.y, {
+          x: rail.x - r, y: rail.y - r, w: rail.w + 2 * r, h: rail.h + 2 * r
+        });
+        if (!hit || hit.x < rail.x || hit.x > rail.x + rail.w) continue;
+        if (Math.abs(hit.y - (rail.y - r)) > .01 && Math.abs(hit.y - (rail.y + rail.h + r)) > .01) continue;
+        shot.vy = -shot.vy;
+        shot.x = hit.x;
+        shot.y = hit.y + Math.sign(shot.vy) * .3;
+        shot.angle = Math.atan2(shot.vy, shot.vx);
+        shot.playgroundBounce = true;
+        burst(shot.x, shot.y, "#9deade", 5, 85);
+        return true;
+      }
+      return false;
+    }
+
     function updatePlaygroundShots(room, dt) {
       for (const shot of game.bullets) {
         const length = Math.hypot(shot.vx, shot.vy) * dt;
-        const steps = Math.max(1, Math.ceil(length / 8));
+      const steps = Math.max(1, Math.ceil(length / 5));
         for (let i = 0; i < steps && shot.life > 0; i++) {
-          if (game.obstacles.some((wall) => playgroundBoxOverlap(shot.x, shot.y, shot.r, wall)) ||
+          const x = shot.x, y = shot.y;
+          shot.x += shot.vx * dt / steps; shot.y += shot.vy * dt / steps;
+          if (bouncePlaygroundShot(room, shot, x, y)) continue;
+          if (playgroundShotBlocked(room, shot) ||
               room.crates.some((crate) => Math.hypot(crate.x - shot.x, crate.y - shot.y) < 22)) {
             shot.life = 0;
             burst(shot.x, shot.y, "#efcf9b", 4, 75);
             break;
           }
-          const relay = room.relays.find((item) => Math.hypot(item.x - shot.x, item.y - shot.y) <= 23 + shot.r);
+          const relay = room.relays.find((item) => playgroundVisible(room, item) &&
+            (!item.bank || shot.playgroundBounce) && Math.hypot(item.x - shot.x, item.y - shot.y) <= 23 + shot.r);
           if (relay) {
             if (relay.kind !== "flip" || room.elapsed >= (room.nextFlip || 0)) {
               hitPlaygroundRelay(room, relay);
@@ -4253,7 +4576,6 @@
             shot.life = 0;
             break;
           }
-          shot.x += shot.vx * dt / steps; shot.y += shot.vy * dt / steps;
         }
         shot.life -= dt;
       }
@@ -4291,11 +4613,8 @@
       if (Math.hypot(room.exit.x - tank.x, room.exit.y - tank.y) > 38) return;
       if (playgroundPowered(room) && !room.complete) {
         room.complete = true;
-        if (room.level.bonus) {
-          if (!playgroundProgress.bonusCleared.includes(room.level.bonus)) playgroundProgress.bonusCleared.push(room.level.bonus);
-        } else {
-          playgroundProgress.cleared = Math.max(playgroundProgress.cleared, room.index + 1);
-        }
+        const set = Math.floor(room.index / PLAYGROUND_SET_SIZE);
+        playgroundProgress.clears[set] = Math.max(playgroundProgress.clears[set], room.index % PLAYGROUND_SET_SIZE + 1);
         awardPlaygroundClear(room);
         savePlaygroundProgress();
         playTone(620, .2, "triangle", .2);
@@ -4306,7 +4625,7 @@
     function awardPlaygroundClear(room) {
       const account = garageAccount();
       if (!account) return;
-      const stage = room.level.bonus ? room.index - playgroundLevels.length + 1 : room.index + 1;
+      const stage = room.index < LEGACY_PLAYGROUND_COURSES * PLAYGROUND_SET_SIZE ? room.index + 1 : room.index % PLAYGROUND_SET_SIZE + 1;
       const steel = stage * 10;
       const golden = !playgroundProgress.goldenClaimed.includes(room.index);
       account.steelBucks += steel;
@@ -4322,28 +4641,27 @@
       const room = game.playground;
       clearPlaygroundInput();
       const next = Math.min(playgroundLevels.length - 1, room.index + (room.complete ? 1 : 0));
-      renderPlaygroundCourse(room.level.bonus ? PLAYGROUND_COURSES.length : Math.floor(next / PLAYGROUND_SET_SIZE));
+      renderPlaygroundCourse(Math.floor(next / PLAYGROUND_SET_SIZE));
       showScreen("playgroundSelect");
     }
 
     function renderPlaygroundCourse(set) {
       const room = game.playground;
-      const bonus = set === PLAYGROUND_COURSES.length;
-      const start = bonus ? playgroundLevels.length : set * PLAYGROUND_SET_SIZE;
-      const name = bonus ? "Bonus" : PLAYGROUND_COURSES[set];
-      const cleared = bonus ? playgroundProgress.bonusCleared.length : clamp(playgroundProgress.cleared - start, 0, PLAYGROUND_SET_SIZE);
-      const levels = bonus ? playgroundBonuses : playgroundLevels.slice(start, start + PLAYGROUND_SET_SIZE);
-      const result = room.complete ? (room.index === playgroundLevels.length - 1 ? "Playground complete." : `${room.level.title} cleared`) : "";
+      if (!PLAYGROUND_COURSES[set]) return;
+      const start = set * PLAYGROUND_SET_SIZE;
+      const name = PLAYGROUND_COURSES[set];
+      const cleared = playgroundProgress.clears[set];
+      const levels = playgroundLevels.slice(start, start + PLAYGROUND_SET_SIZE);
+      const result = room.complete ? `${room.level.title} cleared` : "";
       playgroundUi.LevelMessage.textContent = room.failed ? "The floor gave way. Try again." : result
         ? [result, room.reward].filter(Boolean).join(" / ")
         : `${name} / ${cleared} of ${levels.length} cleared`;
       playgroundUi.LevelResume.classList.toggle("hidden", !!room.failed);
-      playgroundUi.CourseList.innerHTML = [...PLAYGROUND_COURSES, "Bonus"].map((course, index) =>
+      playgroundUi.CourseList.innerHTML = PLAYGROUND_COURSES.map((course, index) =>
         `<button class="smallButton" type="button" data-playground-course="${index}" aria-pressed="${index === set}">${course}</button>`).join("");
       playgroundUi.LevelList.innerHTML = levels.map((level, stage) => {
         const index = start + stage;
-        const label = bonus ? (playgroundProgress.bonusCleared.includes(level.bonus) ? "Cleared" : "Ready")
-          : index < playgroundProgress.cleared ? "Cleared" : index > playgroundProgress.cleared ? "Locked" : "Ready";
+        const label = stage < cleared ? "Cleared" : playgroundStageOpen(index) ? "Ready" : "Locked";
         const title = level.title.split(": ").pop();
         return `<button class="smallButton" type="button" data-playground-level="${index}"${label === "Locked" ? " disabled" : ""} aria-current="${index === room.index}">${stage + 1}. ${title}<br><small>${label}</small></button>`;
       }).join("");
@@ -4468,6 +4786,28 @@
       for (const wall of room.walls) ctx.rect(wall.x, wall.y, wall.w, wall.h);
       for (const gate of room.gates) if (!gate.open) ctx.rect(gate.x, gate.y, gate.w, gate.h);
       ctx.fill();
+      for (const window of room.windows) {
+        const powered = playgroundRequirements(room, window.power);
+        ctx.fillStyle = powered ? "rgba(33,71,80,.3)" : PLAYGROUND_WALL_COLOR;
+        ctx.fillRect(window.x, window.y, window.w, window.h);
+        ctx.fillStyle = "#426a73";
+        const start = powered ? window.entry - window.slit : window.entry - 12;
+        const end = powered ? window.exit - window.slit : window.exit - 12;
+        ctx.fillRect(window.x, start, 4, powered ? window.slit * 2 : 24);
+        ctx.fillRect(window.x + window.w - 4, end, 4, powered ? window.slit * 2 : 24);
+        if (!powered) continue;
+        ctx.fillStyle = "rgba(180,255,240,.63)";
+        ctx.beginPath();
+        ctx.moveTo(window.x, start); ctx.lineTo(window.x + window.w, end);
+        ctx.lineTo(window.x + window.w, end + window.slit * 2); ctx.lineTo(window.x, start + window.slit * 2);
+        ctx.closePath(); ctx.fill();
+      }
+      for (const rail of room.reflectors) {
+        ctx.fillStyle = "#344952"; ctx.fillRect(rail.x, rail.y, rail.w, rail.h);
+        ctx.fillStyle = "#9deade"; ctx.fillRect(rail.x, rail.y + rail.h / 2 - 2, rail.w, 4);
+        ctx.fillStyle = "#c1f4ea";
+        for (let x = rail.x + 8; x + 9 < rail.x + rail.w; x += 27) ctx.fillRect(x, rail.y + 2, 9, rail.h - 4);
+      }
     }
 
     function drawPlaygroundExit(exit, open) {
@@ -4490,13 +4830,15 @@
     function drawPlaygroundPits(room) {
       for (const pit of room.pits || []) {
         const { x, y, w, h } = pit;
-        if (pit.bridge && room.signals[pit.bridge]) {
+        if (playgroundBridgeOpen(room, pit)) {
           ctx.fillStyle = "#284951"; ctx.fillRect(x, y + 5, w, h - 10);
-          ctx.fillStyle = "#8ab6b7"; ctx.fillRect(x, y + 13, w, h - 26);
+          ctx.fillStyle = "#8ab6b7"; ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
           ctx.fillStyle = "#64878c";
-          for (let slat = 15; slat < w - 5; slat += 18) ctx.fillRect(x + slat, y + 13, 3, h - 26);
+          if (pit.horizontal) for (let slat = 15; slat < h - 5; slat += 18) ctx.fillRect(x + 11, y + slat, w - 22, 3);
+          else for (let slat = 15; slat < w - 5; slat += 18) ctx.fillRect(x + slat, y + 11, 3, h - 22);
           ctx.fillStyle = "#d9efdd";
-          ctx.fillRect(x, y + 13, w, 4); ctx.fillRect(x, y + h - 17, w, 4);
+          if (pit.horizontal) { ctx.fillRect(x + 8, y, 4, h); ctx.fillRect(x + w - 12, y, 4, h); }
+          else { ctx.fillRect(x, y + 8, w, 4); ctx.fillRect(x, y + h - 12, w, 4); }
         } else if (pit.crack !== null && pit.crack >= .29) {
           ctx.fillStyle = "#344b54"; ctx.fillRect(x, y, w, h);
           ctx.fillStyle = "#0c1b24"; ctx.fillRect(x + 8, y + 9, w - 16, h - 18);
@@ -4511,7 +4853,7 @@
           ctx.moveTo(x + w * .62, y + h * .52); ctx.lineTo(x + w * .68, y + h - 4);
           ctx.stroke();
         } else if (room.signals["?"]) {
-          ctx.strokeStyle = pit.bridge ? "#81ebd2" : "#e9bd86"; ctx.lineWidth = 3;
+          ctx.strokeStyle = pit.bridge !== null ? "#81ebd2" : "#e9bd86"; ctx.lineWidth = 3;
           ctx.setLineDash([9, 7]);
           ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
           ctx.setLineDash([]);
@@ -4551,22 +4893,35 @@
         ctx.fillStyle = "#ffd18b"; ctx.fillRect(mover.x + 10, mover.y + 10, mover.w - 20, 8);
       }
       for (const plate of room.plates) {
+        if (!playgroundVisible(room, plate)) continue;
         drawPlaygroundMarker(plate.x, plate.y, 34, plate.id, room.signals[plate.id]);
-        if (plate.kind === "echo") {
+        if (plate.kind.startsWith("echo")) {
           ctx.strokeStyle = "#72def0"; ctx.lineWidth = 3;
           ctx.beginPath(); ctx.arc(plate.x, plate.y, 41, 0, Math.PI * 2); ctx.stroke();
         }
-        if (["cargoTimer", "pilotTimer"].includes(plate.kind) && plate.remaining > 0 && plate.remaining < plate.seconds) {
+        if (plate.remaining > 0 && plate.remaining < plate.seconds) {
           ctx.strokeStyle = "#fff7df"; ctx.lineWidth = 4;
           ctx.beginPath(); ctx.arc(plate.x, plate.y, 42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * plate.remaining / plate.seconds);
           ctx.stroke();
         }
       }
       for (const relay of room.relays) {
-        ctx.fillStyle = "#d4e9e7"; ctx.fillRect(relay.x - 26, relay.y - 26, 52, 52);
+        if (!playgroundVisible(room, relay)) continue;
+        ctx.fillStyle = relay.bank ? "#8ddcd5" : "#d4e9e7";
+        ctx.fillRect(relay.x - 26, relay.y - 26, 52, 52);
         drawPlaygroundMarker(relay.x, relay.y, 24, relay.id, room.signals[relay.id]);
+        if (relay.bank) {
+          ctx.strokeStyle = "#8ddcd5";
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(relay.x - 18, relay.y + 34); ctx.lineTo(relay.x, relay.y + 25); ctx.lineTo(relay.x + 18, relay.y + 34); ctx.stroke();
+        }
       }
-      drawPlaygroundExit(room.exit, playgroundPowered(room));
+      if (playgroundVisible(room, room.exit)) drawPlaygroundExit(room.exit, playgroundPowered(room));
+      for (const secret of room.level.secretRooms || []) {
+        if (playgroundVisible(room, secret)) continue;
+        ctx.fillStyle = PLAYGROUND_WALL_COLOR;
+        ctx.fillRect(secret.x, secret.y, secret.w, secret.h);
+      }
       if (room.carrying) {
         const tank = room.tank;
         ctx.strokeStyle = "#9cf0f1"; ctx.lineWidth = 5;
@@ -4586,7 +4941,7 @@
       }
       if (room.echo?.recording) {
         ctx.strokeStyle = "#ffdec1"; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.arc(room.tank.x, room.tank.y, 43, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - room.echo.t / 6)); ctx.stroke();
+        ctx.beginPath(); ctx.arc(room.tank.x, room.tank.y, 43, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - room.echo.t / (room.level.recordSeconds || 6))); ctx.stroke();
       }
       if (room.fall !== undefined) {
         const f = Math.min(1, room.fall / .48);
@@ -4650,10 +5005,8 @@
     function applyAirGunUpgrade(tank) {
       tank.airLevel = 1 + Math.floor((tank.airScore || 0) / 10);
       const steps = tank.airLevel - 1;
-      tank.reloadTime = Math.max(.24, .72 - steps * .035);
-      tank.bulletSpeed = Math.min(620, 350 + steps * 24);
-      tank.bulletDamage = Math.min(54, HULL_DAMAGE + steps * 3);
-      tank.shellCount = Math.min(3, 1 + Math.floor(steps / 4));
+      tank.reloadTime = Math.max(.34, ORIGINAL_RELOAD_TIME - steps * .035);
+      tank.bulletSpeed = Math.min(620, ORIGINAL_SHELL_SPEED + steps * 24);
     }
 
     function startAir() {
@@ -4711,13 +5064,10 @@
           topColor: colors[index],
           trackColor: shade(colors[index], -.32),
           r: 25,
-          hp: 72,
-          maxHp: 72,
-          speed: AIR_MAX_SPEED,
-          reloadTime: .72,
-          bulletSpeed: 350,
-          bulletDamage: HULL_DAMAGE,
-          shellColor: colors[index]
+          hp: HULL_DAMAGE * 3,
+          maxHp: HULL_DAMAGE * 3,
+          speed: ORIGINAL_TANK_SPEED,
+          bulletDamage: HULL_DAMAGE
         });
         tank.airIndex = index;
         tank.airBrain = brain;
@@ -4783,7 +5133,7 @@
     function chooseAirControl(tank, key, state, preferences, epsilon) {
       const row = airControlRow(tank, key, state, preferences.length);
       const last = tank.airChoices?.[key];
-      if (last) {
+      if (last && key !== "signal") {
         const before = airControlRow(tank, key, last.state, row.length);
         before[last.index] += .18 * (tank.airPendingReward + .88 * Math.max(...row) - before[last.index]);
       }
@@ -4807,8 +5157,8 @@
         const distance = Math.hypot(other.x - tank.x, other.y - tank.y);
         if (distance < range) {
           range = distance;
-          // YES offers cooperation; NO declines it. A signal changes the observation, not the recipient's controls.
-          choice = other.airSignal.text === "yes" ? "open" : "decline";
+          // Signals are requests, not commands, and don't pay a learning reward.
+          choice = { yes: "open", no: "decline", stop: "wait" }[other.airSignal.text] || "quiet";
         }
       }
       return choice;
@@ -4837,13 +5187,14 @@
         const ahead = { x: tank.x + Math.cos(heading) * 105, y: tank.y + Math.sin(heading) * 105 };
         return ahead.x < 44 || ahead.x > WORLD.w - 44 || ahead.y < 44 || ahead.y > WORLD.h - 44 || !airClearLine(tank, ahead, 31);
       });
+      const wallSight = [0, 3, 6, 9].reduce((mask, index, side) => mask | (Number(blocked[index]) << side), 0);
       // Preferences give the learner a starting point for scoring; none of them locks a control.
       const hold = !!(dropReady || boxShot || grabReady);
       const drive = pick("direction", [...headings.map((heading, index) => {
         const toward = boxAtHome && boxDistance <= 47 ? -1 : 1;
         return (target && !hold ? .29 * toward * Math.cos(heading - bearing) : 0) +
           .085 * Math.cos(heading - tank.bodyAngle) - (blocked[index] ? .48 : 0);
-      }), hold ? .38 : -.28], `${state}:${Number(blocked[0])}`);
+      }), hold ? .38 : -.28], `${state}:${wallSight}`);
       const speed = pick("speed", hold ? [.13, .2, .08, 0] : [-.24, .06, .16, .24]);
       const boxAim = box ? Math.atan2(box.y - tank.y, box.x - tank.x) : tank.turretAngle;
       const aims = [...headings, boxAim, ...game.tanks.filter((other) => other !== tank).map((other) =>
@@ -4851,9 +5202,9 @@
       const aim = pick("aim", aims.map((heading, i) => boxShot && i === AIR_HEADINGS ? .65 : .06 * Math.cos(heading - tank.turretAngle)), gunState);
       const shooting = pick("trigger", boxShot ? [0, .7] : [.07, .045], gunState) === 1;
       const gripper = pick("gripper", [.09, grabReady && !boxShot ? .53 : -.19, dropReady ? .6 : -.19]);
-      tank.airControl = { heading: headings[drive], speed: AIR_SPEEDS[speed] * AIR_MAX_SPEED, aim: aims[aim], shooting };
+      tank.airControl = { heading: headings[drive], speed: AIR_SPEEDS[speed] * ORIGINAL_TANK_SPEED, aim: aims[aim], shooting };
       if (game.air.elapsed >= tank.airNextSignal) {
-        const signal = AIR_SIGNALS[pick("signal", [.022, 0, 0])];
+        const signal = AIR_SIGNALS[pick("signal", [.022, 0, 0, 0])];
         if (signal) tank.airSignal = { text: signal, until: game.air.elapsed + 1.7 };
         tank.airNextSignal = game.air.elapsed + 3 + Math.random() * 2.5;
       }
@@ -5122,7 +5473,7 @@
           ctx.translate(tank.x, tank.y + (above ? -57 : 43));
           ctx.scale(1 / scale, 1 / scale);
           const y = above ? -20 : 0;
-          ctx.fillStyle = tank.airSignal.text === "yes" ? "#205649" : "#963750";
+          ctx.fillStyle = { yes: "#205649", no: "#963750", stop: "#744a19" }[tank.airSignal.text];
           ctx.strokeStyle = "#fff7df";
           ctx.lineWidth = 1.5;
           roundRect(-18, y, 36, 19, 5); ctx.fill(); ctx.stroke();
@@ -13088,14 +13439,7 @@
         ctx.translate(0, -altitude);
       }
       ctx.rotate(bullet.angle);
-      if (game.mode === "air" && bullet.type === "shell") {
-        ctx.fillStyle = "#24333b";
-        roundRect(-37, -6, 48, 12, 6); ctx.fill();
-        ctx.fillStyle = "#ffbe56";
-        roundRect(-34, -2, 29, 4, 2); ctx.fill();
-        ctx.fillStyle = "#fff7df";
-        roundRect(-7, -4, 16, 8, 4); ctx.fill();
-      } else if (bullet.type === "rocket") {
+      if (bullet.type === "rocket") {
         ctx.fillStyle = bullet.himarsRocket ? "#8d41c7" : "#ef476f";
         roundRect(-10, -5, 24, 10, 5);
         ctx.fill();
