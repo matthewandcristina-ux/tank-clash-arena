@@ -5154,6 +5154,7 @@
       let choice = "quiet";
       for (const other of game.tanks) {
         if (other === tank || !other.alive || !other.airSignal || other.airSignal.until <= game.air.elapsed) continue;
+        if (other.airSignal.to && other.airSignal.to !== tank.id) continue;
         const distance = Math.hypot(other.x - tank.x, other.y - tank.y);
         if (distance < range) {
           range = distance;
@@ -5195,7 +5196,8 @@
         return (target && !hold ? .29 * toward * Math.cos(heading - bearing) : 0) +
           .085 * Math.cos(heading - tank.bodyAngle) - (blocked[index] ? .48 : 0);
       }), hold ? .38 : -.28], `${state}:${wallSight}`);
-      const speed = pick("speed", hold ? [.13, .2, .08, 0] : [-.24, .06, .16, .24]);
+      const incoming = airIncomingSignal(tank);
+      const speed = pick("speed", incoming === "wait" ? [.28, .08, 0, -.05] : hold ? [.13, .2, .08, 0] : [-.24, .06, .16, .24]);
       const boxAim = box ? Math.atan2(box.y - tank.y, box.x - tank.x) : tank.turretAngle;
       const aims = [...headings, boxAim, ...game.tanks.filter((other) => other !== tank).map((other) =>
         other.alive ? Math.atan2(other.y - tank.y, other.x - tank.x) : tank.turretAngle)];
@@ -5203,16 +5205,37 @@
       const shooting = pick("trigger", boxShot ? [0, .7] : [.07, .045], gunState) === 1;
       const gripper = pick("gripper", [.09, grabReady && !boxShot ? .53 : -.19, dropReady ? .6 : -.19]);
       tank.airControl = { heading: headings[drive], speed: AIR_SPEEDS[speed] * ORIGINAL_TANK_SPEED, aim: aims[aim], shooting };
-      if (game.air.elapsed >= tank.airNextSignal) {
-        const signal = AIR_SIGNALS[pick("signal", [.022, 0, 0, 0])];
-        if (signal) tank.airSignal = { text: signal, until: game.air.elapsed + 1.7 };
-        tank.airNextSignal = game.air.elapsed + 3 + Math.random() * 2.5;
-      }
+      updateAirCommunication(tank);
       tank.airDecisionTimer = .25 + Math.random() * .22;
       tank.airPendingReward = 0;
       tank.airBrain.decisions++;
       if (gripper === 1) tryAirGrab(tank);
       if (gripper === 2) dropAirBox(tank);
+    }
+
+    function updateAirCommunication(tank) {
+      const now = game.air.elapsed;
+      if (now < tank.airNextSignal) return;
+      const neighbors = game.tanks.filter((other) => other !== tank && other.alive &&
+        Math.hypot(other.x - tank.x, other.y - tank.y) < 155);
+      const request = neighbors.find((other) => other.airSignal?.text === "stop" && other.airSignal.until > now &&
+        other.airSignal.to === tank.id && tank.airAnswered !== other.airSignal);
+      if (request) {
+        tank.airAnswered = request.airSignal;
+        const yielding = tank.airControl.heading === undefined || tank.airControl.speed === 0;
+        tank.airSignal = { text: yielding ? "yes" : "no", to: request.id, until: now + 1.7 };
+      } else {
+        const control = tank.airControl;
+        if (control.heading === undefined || control.speed === 0) return;
+        const ahead = neighbors.find((other) => {
+          const dx = other.x - tank.x, dy = other.y - tank.y;
+          return dx * Math.cos(control.heading) + dy * Math.sin(control.heading) > 15 &&
+            Math.abs(dx * -Math.sin(control.heading) + dy * Math.cos(control.heading)) < 48;
+        });
+        if (!ahead) return;
+        tank.airSignal = { text: "stop", to: ahead.id, until: now + 1.7 };
+      }
+      tank.airNextSignal = now + 4;
     }
 
     function airGrabberPoint(tank) {
@@ -8413,6 +8436,17 @@
 
     function clampTankToBounds(tank, bounds, edge, recess = 0) {
       const x = bounds.x ?? 0, y = bounds.y ?? 0, inset = tank.r + edge;
+      if (!tank.garageWorld && game.mode !== "playground") {
+        const shape = tankWallShape(tank);
+        const boxes = shape.boxes.map((box) => localRectWorldBounds({ ...tank, bodyAngle: shape.angle }, box));
+        const left = Math.min(...boxes.map((box) => box.x)) - tank.x;
+        const right = Math.max(...boxes.map((box) => box.x + box.w)) - tank.x;
+        const top = Math.min(...boxes.map((box) => box.y)) - tank.y;
+        const bottom = Math.max(...boxes.map((box) => box.y + box.h)) - tank.y;
+        tank.x = clamp(tank.x, x + edge - left, x + bounds.w - edge + recess - right);
+        tank.y = clamp(tank.y, y + edge - top, y + bounds.h - edge - bottom);
+        return;
+      }
       tank.x = clamp(tank.x, x + inset, x + bounds.w - inset + recess);
       tank.y = clamp(tank.y, y + inset, y + bounds.h - inset);
     }
@@ -8426,7 +8460,11 @@
       const speed = tank.speed * splitSpeed * (tank.hp < tank.maxHp * .35 ? .78 : 1) * wreckSlow * terrainSlow;
       tank.vx = x * speed;
       tank.vy = y * speed;
-      if (Math.hypot(x, y) > .05) tank.bodyAngle = lerpAngle(tank.bodyAngle, Math.atan2(y, x), tank.turnSpeed * dt);
+      if (Math.hypot(x, y) > .05) {
+        const angle = tank.bodyAngle;
+        tank.bodyAngle = lerpAngle(angle, Math.atan2(y, x), tank.turnSpeed * dt);
+        if (!garageWorld && collidesTank(tank)) tank.bodyAngle = angle;
+      }
       tank.trackOffset = (tank.trackOffset + Math.hypot(tank.vx, tank.vy) * dt * .24) % 16;
       tank.trackMarkTimer = Math.max(0, tank.trackMarkTimer - dt);
 
@@ -8599,7 +8637,8 @@
           continue;
         }
         const bounds = obstacleBounds(wall);
-        if (hitboxes.some((hitbox) => rectsOverlap(hitbox, bounds) && !battleDoorAllowsPassage(hitbox, wall))) return true;
+        if (hitboxes.some((hitbox) => battleDoorAllowsPassage(hitbox, wall))) continue;
+        if (tankWallOverlap(tank, bounds)) return true;
       }
       if (game.mode === "blueRoom" && game.blueRoom?.phase === "countdown") {
         const subject = game.tanks.find((other) => other.aiRole === "blueRoomSubject" && other.alive && other.forceField);
@@ -8632,20 +8671,9 @@
         for (const wall of game.obstacles) {
           if (!isSolidTankObstacle(wall) || wall.kind === "barricade") continue;
           const bounds = obstacleBounds(wall);
-          for (const hitbox of tankCollisionHitboxes(tank)) {
-            if (!rectsOverlap(hitbox, bounds) || battleDoorAllowsPassage(hitbox, wall)) continue;
-            const pushes = [
-              { x: bounds.x - (hitbox.x + hitbox.w) - .5, y: 0 },
-              { x: bounds.x + bounds.w - hitbox.x + .5, y: 0 },
-              { x: 0, y: bounds.y - (hitbox.y + hitbox.h) - .5 },
-              { x: 0, y: bounds.y + bounds.h - hitbox.y + .5 }
-            ];
-            const smallest = pushes.reduce((choice, push) => {
-              const distance = Math.abs(push.x) + Math.abs(push.y);
-              return !choice || distance < choice.distance ? { ...push, distance } : choice;
-            }, null);
-            if (!best || smallest.distance < best.distance) best = smallest;
-          }
+          if (tankCollisionHitboxes(tank).some((hitbox) => battleDoorAllowsPassage(hitbox, wall))) continue;
+          const push = tankWallOverlap(tank, bounds);
+          if (push && (!best || push.distance < best.distance)) best = push;
         }
         if (!best) return;
         tank.x += best.x;
@@ -8728,18 +8756,71 @@
     function localRectWorldBounds(tank, rect) {
       const cos = Math.cos(tank.bodyAngle || 0);
       const sin = Math.sin(tank.bodyAngle || 0);
-      const corners = [
-        [rect.x, rect.y], [rect.x + rect.w, rect.y],
-        [rect.x, rect.y + rect.h], [rect.x + rect.w, rect.y + rect.h]
-      ].map(([x, y]) => ({ x: tank.x + x * cos - y * sin, y: tank.y + x * sin + y * cos }));
-      const xs = corners.map((point) => point.x);
-      const ys = corners.map((point) => point.y);
-      return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+      const x = rect.x + rect.w / 2, y = rect.y + rect.h / 2;
+      const w = Math.abs(cos) * rect.w + Math.abs(sin) * rect.h;
+      const h = Math.abs(sin) * rect.w + Math.abs(cos) * rect.h;
+      return { x: tank.x + x * cos - y * sin - w / 2, y: tank.y + x * sin + y * cos - h / 2, w, h };
     }
 
     function tankCollisionHitboxes(tank) {
       if (!electricSplitActive(tank)) return [tankHitbox(tank)];
       return electricTrackLocalHitboxes(tank).map((rect) => localRectWorldBounds(tank, rect));
+    }
+
+    function tankWallOverlap(tank, wall) {
+      const { boxes, angle } = tankWallShape(tank);
+      if (!boxes.some((box) => rectsOverlap(localRectWorldBounds({ ...tank, bodyAngle: angle }, box), wall))) return null;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const rounded = !["playground", "blueRoom", "siege"].includes(game.mode) && game.arenaMap === "classic" &&
+        !["tree", "cactus", "outside"].includes(wall.kind);
+      const radius = rounded ? Math.min(8, wall.w / 2, wall.h / 2) : 0;
+      const outline = [];
+      for (const [cx, cy, start] of [[wall.x + wall.w - radius, wall.y + radius, -Math.PI / 2],
+        [wall.x + wall.w - radius, wall.y + wall.h - radius, 0], [wall.x + radius, wall.y + wall.h - radius, Math.PI / 2],
+        [wall.x + radius, wall.y + radius, Math.PI]]) {
+        for (let i = 0; i <= 3; i++) outline.push({ x: cx + radius * Math.cos(start + i * Math.PI / 6), y: cy + radius * Math.sin(start + i * Math.PI / 6) });
+      }
+      const axes = [[1, 0], [0, 1], [cos, sin], [-sin, cos]];
+      if (radius) for (let i = 0; i < outline.length; i++) {
+        const next = outline[(i + 1) % outline.length], point = outline[i];
+        const length = Math.hypot(next.x - point.x, next.y - point.y);
+        if (length > .001) axes.push([-(next.y - point.y) / length, (next.x - point.x) / length]);
+      }
+      let result = null;
+      for (const box of boxes) {
+        const lx = box.x + box.w / 2, ly = box.y + box.h / 2;
+        const dx = tank.x + lx * cos - ly * sin - wall.x - wall.w / 2;
+        const dy = tank.y + lx * sin + ly * cos - wall.y - wall.h / 2;
+        let push = null, clear = false;
+        // Separating axes keep the empty corners of rotated track bounds non-solid.
+        for (const [ax, ay] of axes) {
+          const reach = box.w / 2 * Math.abs(cos * ax + sin * ay) + box.h / 2 * Math.abs(-sin * ax + cos * ay);
+          const projection = dx * ax + dy * ay;
+          const projections = outline.map((p) => (p.x - wall.x - wall.w / 2) * ax + (p.y - wall.y - wall.h / 2) * ay);
+          const low = Math.min(...projections), high = Math.max(...projections);
+          const negative = projection + reach - low, positive = high - projection + reach;
+          const overlap = Math.min(negative, positive);
+          if (overlap <= .001) { clear = true; break; }
+          if (!push || overlap < push.distance) {
+            const sign = negative < positive ? -1 : 1;
+            push = { x: ax * sign * (overlap + .01), y: ay * sign * (overlap + .01), distance: overlap };
+          }
+        }
+        if (!clear && (!result || push.distance < result.distance)) result = push;
+      }
+      return result;
+    }
+
+    function tankWallShape(tank) {
+      if (electricSplitActive(tank)) return { boxes: electricTrackLocalHitboxes(tank), angle: tank.bodyAngle || 0 };
+      if (game.mode !== "playground" && !tank.fixedGun && !tank.tankStyle?.match(/heavy|hover|wheels|float/) && tank.bodyStyle !== "heavy") {
+        const scale = tank.visualScale || 1;
+        const boxes = [{ x: -24, y: -20, w: 48, h: 40 }, { x: -32, y: -30, w: 64, h: 18 }, { x: -32, y: 12, w: 64, h: 18 }]
+          .map((box) => ({ x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale }));
+        return { boxes, angle: tank.bodyAngle || 0 };
+      }
+      const size = tankHitbox(tank).w;
+      return { boxes: [{ x: -size / 2, y: -size / 2, w: size, h: size }], angle: 0 };
     }
 
     function worldPointInTankLocalRect(tank, x, y, rect) {
@@ -8948,15 +9029,8 @@
     }
 
     function electricTrackWeaponMuzzles(tank, forwardDistance, angle = tank.turretAngle) {
-      const forwardX = Math.cos(angle);
-      const forwardY = Math.sin(angle);
-      const sideX = -Math.sin(tank.bodyAngle || 0);
-      const sideY = Math.cos(tank.bodyAngle || 0);
-      const separation = ELECTRIC_SPLIT_SEPARATION * (tank.visualScale || 1);
-      return [-1, 1].map((side) => ({
-        x: tank.x + forwardX * forwardDistance + sideX * separation * side,
-        y: tank.y + forwardY * forwardDistance + sideY * separation * side
-      }));
+      const distance = forwardDistance * (tank.visualScale || 1);
+      return [{ x: tank.x + Math.cos(angle) * distance, y: tank.y + Math.sin(angle) * distance }];
     }
 
     function fire(tank) {
