@@ -2580,6 +2580,9 @@
       try { localStorage.setItem("tank-clash-sound-v1", game.soundEnabled ? "on" : "off"); }
       catch {}
       soundToggle.textContent = game.soundEnabled ? "Sound On" : "Sound Off";
+      if (game.soundEnabled) getAudioContext();
+      updateMusic();
+      updateSandstormAudio();
     });
 
     function garagePoint(event) {
@@ -3869,7 +3872,7 @@
     ];
     const playgroundLevels = [...playgroundCargo, ...playgroundRange(), ...playgroundTiming(), ...playgroundMovingWalls(),
       ...playgroundSignalChains(), ...playgroundEchoCourse(), ...playgroundPitCourse()];
-    const playgroundProgress = loadPlaygroundProgress();
+    initializePlaygroundProgress();
 
     function playgroundGlassPuzzle(title, { slope = .42, hall = 530, power = "", twin = false, annex = false,
       shutter = false, revealPad = false, width = 1160 } = {}) {
@@ -4170,31 +4173,51 @@
     }
 
     function loadPlaygroundProgress() {
-      const clears = PLAYGROUND_COURSES.map(() => 0);
       try {
         const campaign = localStorage.getItem(PLAYGROUND_KEY);
-        const saved = JSON.parse(campaign || localStorage.getItem("tank-clash-playground-v1")) || {};
-        const modern = Array.isArray(saved.clears);
-        const formerLimit = LEGACY_PLAYGROUND_COURSES * PLAYGROUND_SET_SIZE;
-        const formerClears = clamp(Math.floor(Number(saved.cleared) || 0), 0, campaign ? formerLimit : playgroundIntro.length);
-        for (let set = 0; set < clears.length; set++) {
-          if (modern) clears[set] = clamp(Math.floor(Number(saved.clears[set]) || 0), 0, PLAYGROUND_SET_SIZE);
-          else if (set < LEGACY_PLAYGROUND_COURSES) clears[set] = clamp(formerClears - set * PLAYGROUND_SET_SIZE, 0, PLAYGROUND_SET_SIZE);
-          else if (Array.isArray(saved.bonusCleared)) clears[set] = Number(saved.bonusCleared.includes(set === LEGACY_PLAYGROUND_COURSES ? "echo" : "pits"));
-        }
-        const claims = Array.isArray(saved.goldenClaimed) ? saved.goldenClaimed.filter((index) =>
-          Number.isInteger(index) && index >= 0 && index < (modern ? playgroundLevels.length : formerLimit + 2)) : [];
-        const goldenClaimed = [...new Set(claims.map((index) => !modern && index === formerLimit + 1 ? formerLimit + PLAYGROUND_SET_SIZE : index))];
-        return { hatch: saved.hatch === true, clears, goldenClaimed };
-      } catch { return { hatch: false, clears, goldenClaimed: [] }; }
+        return normalizePlaygroundProgress(JSON.parse(campaign || localStorage.getItem("tank-clash-playground-v1")), !!campaign);
+      } catch { return normalizePlaygroundProgress(); }
+    }
+
+    function normalizePlaygroundProgress(raw, campaign = true) {
+      const saved = raw && typeof raw === "object" ? raw : {};
+      const clears = PLAYGROUND_COURSES.map(() => 0);
+      const modern = Array.isArray(saved.clears);
+      const formerLimit = LEGACY_PLAYGROUND_COURSES * PLAYGROUND_SET_SIZE;
+      const formerClears = clamp(Math.floor(Number(saved.cleared) || 0), 0, campaign ? formerLimit : playgroundIntro.length);
+      for (let set = 0; set < clears.length; set++) {
+        if (modern) clears[set] = clamp(Math.floor(Number(saved.clears[set]) || 0), 0, PLAYGROUND_SET_SIZE);
+        else if (set < LEGACY_PLAYGROUND_COURSES) clears[set] = clamp(formerClears - set * PLAYGROUND_SET_SIZE, 0, PLAYGROUND_SET_SIZE);
+        else if (Array.isArray(saved.bonusCleared)) clears[set] = Number(saved.bonusCleared.includes(set === LEGACY_PLAYGROUND_COURSES ? "echo" : "pits"));
+      }
+      const claims = Array.isArray(saved.goldenClaimed) ? saved.goldenClaimed.filter((index) =>
+        Number.isInteger(index) && index >= 0 && index < (modern ? playgroundLevels.length : formerLimit + 2)) : [];
+      const goldenClaimed = [...new Set(claims.map((index) => !modern && index === formerLimit + 1 ? formerLimit + PLAYGROUND_SET_SIZE : index))];
+      return { hatch: saved.hatch === true, clears, goldenClaimed };
     }
 
     function savePlaygroundProgress() {
-      try { localStorage.setItem(PLAYGROUND_KEY, JSON.stringify(playgroundProgress)); }
-      catch {}
+      saveAccounts();
     }
 
-    function playgroundEntranceOpen() { return playgroundProgress.hatch; }
+    function initializePlaygroundProgress() {
+      const migrated = game.accounts.some((account) => account.playgroundProgress);
+      const owner = garageAccount();
+      for (const account of game.accounts) {
+        if (account.playgroundProgress) account.playgroundProgress = normalizePlaygroundProgress(account.playgroundProgress);
+        else account.playgroundProgress = !migrated && account === owner ? loadPlaygroundProgress() : normalizePlaygroundProgress();
+      }
+      saveAccounts();
+    }
+
+    function playgroundAccount() {
+      return game.state === "playground" && game.playground
+        ? game.accounts[game.playground.accountId] || garageAccount() : garageAccount();
+    }
+
+    function playgroundProgress() { return playgroundAccount().playgroundProgress; }
+
+    function playgroundEntranceOpen() { return playgroundProgress().hatch; }
 
     function playgroundEntranceLane(door, y, radius) {
       return y > door.y + radius && y < door.y + door.h - radius;
@@ -4218,7 +4241,7 @@
       playWallHitSound();
       burst(door.x, tank.y, "#ffd18b", 10, 132);
       if (game.playgroundHits === 3) {
-        playgroundProgress.hatch = true;
+        playgroundProgress().hatch = true;
         game.playgroundDoorOpenDelay = .42;
         savePlaygroundProgress();
       }
@@ -4263,8 +4286,9 @@
 
     function playgroundStageOpen(index) {
       const set = Math.floor(index / PLAYGROUND_SET_SIZE), stage = index % PLAYGROUND_SET_SIZE;
-      return !!playgroundLevels[index] && stage <= playgroundProgress.clears[set] &&
-        (set === 0 || set >= LEGACY_PLAYGROUND_COURSES || playgroundProgress.clears[set - 1] === PLAYGROUND_SET_SIZE);
+      const progress = playgroundProgress();
+      return !!playgroundLevels[index] && stage <= progress.clears[set] &&
+        (set === 0 || set >= LEGACY_PLAYGROUND_COURSES || progress.clears[set - 1] === PLAYGROUND_SET_SIZE);
     }
 
     function enterPlaygroundLevel(index) {
@@ -4287,7 +4311,7 @@
       });
       game.tanks.push(tank);
       game.playground = {
-        index, level, tank, elapsed: 0, complete: false, carrying: null,
+        index, level, tank, accountId: account.id, elapsed: 0, complete: false, carrying: null,
         exit: level.exit || { x: 989, y: 330 },
         signals: Object.create(null),
         crates: (level.crates || []).map((crate) => ({ ...crate })),
@@ -4707,7 +4731,8 @@
       if (playgroundPowered(room) && !room.complete) {
         room.complete = true;
         const set = Math.floor(room.index / PLAYGROUND_SET_SIZE);
-        playgroundProgress.clears[set] = Math.max(playgroundProgress.clears[set], room.index % PLAYGROUND_SET_SIZE + 1);
+        const progress = playgroundProgress();
+        progress.clears[set] = Math.max(progress.clears[set], room.index % PLAYGROUND_SET_SIZE + 1);
         awardPlaygroundClear(room);
         savePlaygroundProgress();
         playTone(620, .2, "triangle", .2);
@@ -4716,15 +4741,16 @@
     }
 
     function awardPlaygroundClear(room) {
-      const account = garageAccount();
+      const account = game.accounts[room.accountId] || playgroundAccount();
       if (!account) return;
       const stage = room.index < LEGACY_PLAYGROUND_COURSES * PLAYGROUND_SET_SIZE ? room.index + 1 : room.index % PLAYGROUND_SET_SIZE + 1;
       const steel = stage * 10;
-      const golden = !playgroundProgress.goldenClaimed.includes(room.index);
+      const progress = account.playgroundProgress;
+      const golden = !progress.goldenClaimed.includes(room.index);
       account.steelBucks += steel;
       if (golden) {
         account.goldenBullets = (account.goldenBullets || 0) + 1;
-        playgroundProgress.goldenClaimed.push(room.index);
+        progress.goldenClaimed.push(room.index);
       }
       room.reward = `+${steel} Steel Bucks${golden ? " | +1 Golden Bullet" : ""}`;
       saveAccounts();
@@ -4743,7 +4769,7 @@
       if (!PLAYGROUND_COURSES[set]) return;
       const start = set * PLAYGROUND_SET_SIZE;
       const name = PLAYGROUND_COURSES[set];
-      const cleared = playgroundProgress.clears[set];
+      const cleared = playgroundProgress().clears[set];
       const levels = playgroundLevels.slice(start, start + PLAYGROUND_SET_SIZE);
       const result = room.complete ? `${room.level.title} cleared` : "";
       playgroundUi.LevelMessage.textContent = room.failed ? "The floor gave way. Try again." : result
@@ -5713,6 +5739,9 @@
         game.garage.accountId = id;
       }
       if (!game.selectedAccountIds.includes(game.garage.accountId)) game.garage.accountId = game.selectedAccountIds[0];
+      game.playgroundHits = 0;
+      game.playgroundImpactArmed = true;
+      game.playgroundDoorOpenDelay = 0;
       saveSelectedAccountIds();
       syncShopAccount();
       updateSiegeButton();
@@ -8060,7 +8089,7 @@
       tank.shrinkTime = 30;
       applyShrinkScale(tank);
       burst(tank.x, tank.y, "#7ae5fa", 18, 130);
-      playTone(580, .12, "triangle", .1);
+      playShrinkSound();
       updatePowerButtons();
     }
 
@@ -8225,6 +8254,7 @@
     }
 
     function update(dt) {
+      updateMusic();
       updateSandstormAudio();
       updateTankSlotClocks(dt);
       if (game.state === "playground") {
@@ -8273,11 +8303,7 @@
       updateBullets(dt);
       updateParticles(dt);
       updateTrackMarks(dt);
-      updateMineButtons();
-      updateRocketLauncherButtons();
-      updateLaserChargeButtons();
-      updateBarricadeButtons();
-      updateElectricSplitButtons();
+      updateCombatButtons();
       if (isCaptureMode(game.mode)) updateCapturePoint(dt);
       game.shake = Math.max(0, game.shake - dt * 15);
       checkWinState();
@@ -10882,6 +10908,9 @@
         if (roundEnd.reward > 0 && roundEnd.accountIds.length) awardAccountIds(roundEnd.accountIds, roundEnd.reward);
         const won = roundEnd.flow === "next" || /victory|won|wins|reached|captured/i.test(roundEnd.title);
         const baseIds = [...(roundEnd.goldenAccountIds || [])];
+        if (won) for (const id of perfectGoldenWinners(game.tanks)) {
+          if (!baseIds.includes(id) && roundEnd.accountIds?.includes(id)) baseIds.push(id);
+        }
         if (won) for (const tank of game.tanks.filter((item) => item.controller === "human" && item.alive && item.carriedTank?.alive)) {
           if (!baseIds.includes(tank.accountId)) baseIds.push(tank.accountId);
           baseIds.push(tank.accountId);
@@ -10944,8 +10973,114 @@
     }
 
     function unlockAudio() {
-      getAudioContext();
+      if (game.soundEnabled) getAudioContext();
+      updateMusic();
     }
+
+    function scheduleAudioNote(audio, output, frequency, start, duration, volume, type = "triangle", endFrequency = frequency) {
+      const oscillator = audio.createOscillator(), gain = audio.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      oscillator.frequency.exponentialRampToValueAtTime(endFrequency, start + duration);
+      gain.gain.setValueAtTime(.0001, start);
+      gain.gain.exponentialRampToValueAtTime(volume, start + .012);
+      gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+      oscillator.connect(gain); gain.connect(output);
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+      oscillator.start(start); oscillator.stop(start + duration + .03);
+    }
+
+    function playFrequencySweep(from, to, duration, volume, type = "triangle", delay = 0) {
+      if (!game.soundEnabled) return;
+      const audio = getAudioContext();
+      if (audio) scheduleAudioNote(audio, audio.destination, from, audio.currentTime + delay, duration, volume, type, to);
+    }
+
+    function playSplitSound() {
+      playNoiseBurst(.13, .15, 1650, 0, "highpass");
+      playNoiseBurst(.18, .18, 750, .08);
+      playFrequencySweep(180, 84, .24, .17);
+      playTone(420, .075, "triangle", .075, .06);
+      playTone(630, .06, "triangle", .055, .15);
+    }
+
+    function playShrinkSound() {
+      playFrequencySweep(980, 95, .62, .15, "sine");
+      playFrequencySweep(1960, 190, .5, .045, "triangle", .035);
+      playNoiseBurst(.28, .055, 1750, .05, "bandpass");
+    }
+
+    function scheduleMusicStep(audio, output, step, start, noise) {
+      // Original sixteen-bar loop: soft chords, a plucked melody, bass, and light percussion.
+      const bar = Math.floor(step / 8) % 16, beat = step % 8;
+      const chords = [[48, 60, 64, 67, 71], [45, 60, 64, 67, 69], [41, 60, 64, 65, 69], [43, 59, 62, 67, 69]];
+      const melodies = [
+        [76, null, 79, 81, 79, null, 74, 76], [72, null, 76, 79, 76, null, 74, null],
+        [69, null, 72, 76, 77, null, 76, 72], [74, null, 71, 74, 79, null, 74, null],
+        [79, null, 83, 81, 79, 76, 74, null], [76, null, 79, 81, 84, null, 81, 79],
+        [77, null, 76, 72, 69, null, 72, 76], [74, 76, 79, null, 74, null, 72, null]
+      ];
+      const frequency = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+      const chord = chords[bar % 4];
+      if (beat === 0) for (const note of chord.slice(1)) scheduleAudioNote(audio, output, frequency(note), start, 2.2, .024, "sine");
+      if (beat % 2 === 0) scheduleAudioNote(audio, output, frequency(chord[0] + (beat === 4 ? 7 : 0)), start, .42, .085);
+      const note = melodies[(bar + (bar >= 8 ? 4 : 0)) % melodies.length][beat];
+      if (note !== null) {
+        scheduleAudioNote(audio, output, frequency(note), start, .24, .075);
+        scheduleAudioNote(audio, output, frequency(note), start + .21, .18, .017, "sine");
+      }
+      if (beat === 0 || beat === 4) scheduleAudioNote(audio, output, 125, start, .13, .12, "sine", 42);
+      if (beat % 2 === 1 && noise) {
+        const source = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
+        source.buffer = noise; filter.type = "highpass"; filter.frequency.value = 6500;
+        gain.gain.setValueAtTime(.025, start); gain.gain.exponentialRampToValueAtTime(.0001, start + .055);
+        source.connect(filter); filter.connect(gain); gain.connect(output);
+        source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+        source.start(start); source.stop(start + .06);
+      }
+    }
+
+    function updateMusic() {
+      const audio = audioContext;
+      if (!audio) return;
+      const audible = game.soundEnabled && !document.hidden;
+      if (!audible) {
+        if (game.music?.playing) {
+          game.music.gain.gain.cancelScheduledValues(audio.currentTime);
+          game.music.gain.gain.setValueAtTime(0, audio.currentTime);
+          game.music.playing = false;
+        }
+        return;
+      }
+      if (audio.state !== "running") return;
+      if (!game.music && audible) {
+        const gain = audio.createGain(); gain.gain.value = 0; gain.connect(audio.destination);
+        const noise = audio.createBuffer(1, Math.ceil(audio.sampleRate * .07), audio.sampleRate);
+        const samples = noise.getChannelData(0);
+        let seed = 73;
+        for (let i = 0; i < samples.length; i++) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          samples[i] = seed / 2147483648 - 1;
+        }
+        game.music = { gain, noise, step: 0, nextTime: audio.currentTime + .04, playing: false };
+      }
+      const music = game.music;
+      if (!music) return;
+      if (music.playing !== audible) {
+        music.gain.gain.setTargetAtTime(audible ? .42 : 0, audio.currentTime, .035);
+        music.playing = audible;
+        if (audible) music.nextTime = audio.currentTime + .04;
+      }
+      if (!audible) return;
+      if (music.nextTime < audio.currentTime) music.nextTime = audio.currentTime + .04;
+      while (music.nextTime < audio.currentTime + .18) {
+        scheduleMusicStep(audio, music.gain, music.step, music.nextTime, music.noise);
+        music.step = (music.step + 1) % 128;
+        music.nextTime += .3;
+      }
+    }
+
+    addEventListener("visibilitychange", updateMusic);
 
     function playTone(freq, duration, type, volume, delay = 0) {
       if (!game.soundEnabled) return;
@@ -11020,11 +11155,11 @@
     }
 
     function playTankExplosionSound() {
-      playNoiseBurst(.42, 5.26, 155);
-      playNoiseBurst(.2, 2.94, 330, .025);
-      playNoiseBurst(.16, .072, 920, .035, "highpass");
-      playTone(38, .46, "sine", 4.66);
-      playTone(58, .24, "triangle", 2.58, .04);
+      playNoiseBurst(.11, .38, 1900);
+      playNoiseBurst(.62, .64, 440, .015);
+      playNoiseBurst(.32, .14, 1150, .09, "bandpass");
+      playFrequencySweep(105, 31, .55, .55, "sine");
+      playFrequencySweep(72, 39, .3, .16, "triangle", .04);
     }
 
     function endRound(title, text, reward, flow) {
@@ -11163,7 +11298,20 @@
       updateBarricades(dt);
       updateParticles(dt);
       updateTrackMarks(dt);
+      updateMovingMines(dt);
+      updateCombatButtons();
       game.shake = Math.max(0, game.shake - dt * 15);
+    }
+
+    function updateCombatButtons() {
+      updateMineButtons();
+      updateAirstrikeButtons();
+      updateRocketLauncherButtons();
+      updateLaserChargeButtons();
+      updateBarricadeButtons();
+      updateElectricSplitButtons();
+      updatePowerButtons();
+      updateGoldenButtons();
     }
 
     function draw() {
@@ -14182,8 +14330,7 @@
       tank.electricSplitTime = tank.electricSplitTotal || ELECTRIC_SPLIT_DURATION;
       tank.electricSplitVictims.clear();
       burst(tank.x, tank.y, "#69e7ff", 24, 240);
-      playTone(130, .2, "sawtooth", .11);
-      playTone(260, .16, "triangle", .12, .12);
+      playSplitSound();
       updateElectricSplitButtons();
     }
 
