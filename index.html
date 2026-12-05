@@ -262,6 +262,16 @@
     .mysteryPanel.opened .mysteryQuestion { opacity: 0; transform: translateX(-50%) scale(.2); }
     .mysteryPanel.opened .mysteryTracks { opacity: 1; transform: translate(-50%, -5px) scale(1); }
     .mysteryPanel.opened .mysteryGlow { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    .mysteryBody { display: none; position: absolute; left: 50%; top: 40%; width: 94px; height: 72px; transform: translate(-50%, -50%); border: 7px solid #193f4a; border-radius: 8px; background: #326c6c; box-shadow: inset 0 0 0 5px #7de4ef, 0 0 22px #59dbf0; }
+    .mysteryPanel.opened.shrinkPrize .mysteryTracks { opacity: 0; }
+    .mysteryPanel.opened.shrinkPrize .mysteryBody { display: block; }
+    .mysteryBody::before { content: ""; position: absolute; inset: 13px -12px; border: 4px solid #203f4e; border-radius: 5px; background: repeating-linear-gradient(90deg, #8aeafa 0 5px, #345768 5px 14px); }
+    .mysteryBody::after { content: ""; position: absolute; left: 21px; top: 16px; width: 26px; height: 26px; border: 4px solid #194754; border-radius: 50%; background: #8aeafa; }
+    .shrinkButton { width: 76px; height: 38px; border: 3px solid #224258; border-radius: 8px; background: #236fa8; color: #fff; font-size: .65rem; font-weight: 900; pointer-events: auto; }
+    #touchLayer.singleControls .controlZone.p1 .shrinkButton { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 350px); }
+    @media (max-height: 540px) and (orientation: landscape) {
+      #touchLayer.singleControls .controlZone.p1 .shrinkButton { right: calc(max(18px, env(safe-area-inset-right)) + 88px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 76px); }
+    }
 
     @keyframes mysteryZap { 50% { transform: scaleY(.72) translateY(3px); opacity: .7; } }
 
@@ -1762,7 +1772,7 @@
     <section id="mysteryPanel" class="menuPanel mysteryPanel">
       <h1 class="brand">Mystery Box</h1>
       <p id="mysteryBalance" class="tagline"></p>
-      <div class="mysteryStage" aria-label="Mystery box containing electric tracks">
+      <div class="mysteryStage" aria-label="Mystery power chest">
         <div class="mysteryGlow"></div>
         <div class="mysteryChest">
           <div class="mysteryChestBase"></div>
@@ -1774,8 +1784,10 @@
           <i class="mysteryLightning"></i>
           <i class="mysteryTrack right"></i>
         </div>
+        <div class="mysteryBody" aria-hidden="true"></div>
       </div>
-      <button id="mysteryBuyButton" class="bigButton" type="button">Open: 1,200 Steel Bucks + 1 Golden Bullet</button>
+      <button id="mysteryBuyButton" class="bigButton" type="button">Open: 3 Golden Bullets</button>
+      <div class="menuButtons"><button id="equipMysteryTracks" class="smallButton hidden" type="button">Equip Split Tracks</button><button id="equipMysteryBody" class="smallButton hidden" type="button">Equip Shrink Body</button></div>
       <p id="mysteryResult" class="promoResult" aria-live="polite"></p>
       <button class="smallButton alt" type="button" data-action="backMain">Back</button>
     </section>
@@ -2363,6 +2375,7 @@
       if (screen === "upgrades") renderUpgradeMenu();
       if (screen === "tankBay") renderTankBay();
       updateElectricSplitButtons();
+      updatePowerButtons();
       if (screen === "garage" || screen === "playground" || screen === "game") updateAirstrikeButtons();
     }
 
@@ -2687,6 +2700,7 @@
         laserGun: !!tankClass.laserGun, cannonGun: !!tankClass.cannonGun, rocketPod: !!tankClass.rocketPod,
         trackingRockets: !!upgrades.trackingRockets, waterGlide: !!tankClass.waterGlide, floatDodge: !!tankClass.floatDodge,
         electricTracks: !!tankClass.electricSplit,
+        shrinkBody: !!account.mysteryShrinkUnlocked && !!tankClass.shrinkBody,
         laserLevel: upgrades.laser || 0, armorLevel: armorLevel + (tankClass.armorLevel || 0),
         rocketLevel: upgrades.rocket || 0, airstrikeLevel: upgrades.airstrike || 0, repairDroneLevel: upgrades.repairDrone || 0,
         mineDropper: !!upgrades.bombDropper,
@@ -2715,6 +2729,7 @@
       const tank = game.garage.tank;
       const current = garageTankConfig(account, slot, tank.x, tank.y);
       Object.assign(tank, current);
+      applyShrinkScale(tank);
       // The tank keeps the normal firing code; only its current world changes.
       tank.projectileStore = game.garage.bullets;
       tank.garageWorld = true;
@@ -3113,37 +3128,47 @@
 
     function renderMysteryMenu() {
       const account = mysteryAccount();
-      const owned = !!account.mysteryTracksUnlocked;
-      const equipped = accountTankSlot(account).tankBay.selectedTracks === "electric";
-      mysteryPanel.classList.toggle("opened", owned);
+      const count = Number(!!account.mysteryTracksUnlocked) + Number(!!account.mysteryShrinkUnlocked);
+      mysteryPanel.classList.toggle("opened", count > 0);
+      mysteryPanel.classList.toggle("shrinkPrize", account.lastMysteryPower === "shrink");
       mysteryBalance.textContent = `${account.name}: ${account.steelBucks.toLocaleString()} Steel Bucks and ${account.goldenBullets || 0} Golden Bullets`;
-      mysteryResult.textContent = owned ? "Electric Split Tracks unlocked. Split for 30 seconds and trap an enemy in the lightning." : "What is inside?";
-      if (!owned) {
-        mysteryBuyButton.textContent = "Open: 1,200 Steel Bucks + 1 Golden Bullet";
-        mysteryBuyButton.disabled = account.steelBucks < 1200 || (account.goldenBullets || 0) < 1;
-      } else {
-        mysteryBuyButton.textContent = equipped ? "Electric Tracks Equipped" : "Equip Electric Tracks";
-        mysteryBuyButton.disabled = equipped;
-      }
+      mysteryResult.textContent = count === 2 ? "Both powers unlocked." : count ? "One power unlocked. One still inside." : "What is inside?";
+      mysteryBuyButton.textContent = count === 2 ? "Both Powers Unlocked" : "Open: 3 Golden Bullets";
+      mysteryBuyButton.disabled = count === 2 || (account.goldenBullets || 0) < 3;
+      document.getElementById("equipMysteryTracks").classList.toggle("hidden", !account.mysteryTracksUnlocked);
+      document.getElementById("equipMysteryBody").classList.toggle("hidden", !account.mysteryShrinkUnlocked);
+      document.getElementById("equipMysteryBody").textContent = accountTankSlot(account).tankBay.selectedArmor === "shrink" ? "Remove Shrink Body" : "Equip Shrink Body";
     }
 
     function buyOrEquipMysteryTracks() {
       const account = mysteryAccount();
-      if (!account.mysteryTracksUnlocked) {
-        if (account.steelBucks < 1200 || (account.goldenBullets || 0) < 1) return;
-        account.steelBucks -= 1200;
-        account.goldenBullets -= 1;
-        equipElectricTracks(account);
-        mysteryPanel.classList.add("opened");
-        mysteryResult.textContent = "Electric Split Tracks unlocked and equipped!";
-        playTone(294, .12, "triangle", .16);
-        playTone(440, .18, "triangle", .18, .13);
-        setTimeout(renderMysteryMenu, 720);
-        return;
-      }
-      equipElectricTracks(account);
+      if ((account.goldenBullets || 0) < 3 || (account.mysteryTracksUnlocked && account.mysteryShrinkUnlocked)) return;
+      const shrink = account.mysteryTracksUnlocked || (!account.mysteryShrinkUnlocked && Math.random() >= .5);
+      account.goldenBullets -= 3;
+      if (shrink) {
+        account.mysteryShrinkUnlocked = true;
+        for (const slot of account.tankSlots) slot.tankBay.owned.armor.shrink = true;
+        accountTankSlot(account).tankBay.selectedArmor = "shrink";
+        accountTankSlot(account).tankBay.previewArmor = "shrink";
+      } else equipElectricTracks(account);
+      account.lastMysteryPower = shrink ? "shrink" : "split";
+      saveAccounts();
+      game.garage.tank = null;
       renderMysteryMenu();
+      mysteryResult.textContent = shrink ? "Shrink Body unlocked and equipped!" : "Electric Split Tracks unlocked and equipped!";
+      playTone(294, .12, "triangle", .16);
+      playTone(440, .18, "triangle", .18, .13);
     }
+
+    document.getElementById("equipMysteryTracks").addEventListener("click", () => { if (mysteryAccount().mysteryTracksUnlocked) equipElectricTracks(); renderMysteryMenu(); });
+    document.getElementById("equipMysteryBody").addEventListener("click", () => {
+      const account = mysteryAccount();
+      if (!account.mysteryShrinkUnlocked) return;
+      const bay = accountTankSlot(account).tankBay;
+      bay.selectedArmor = bay.selectedArmor === "shrink" ? "standard" : "shrink";
+      bay.previewArmor = bay.selectedArmor;
+      game.garage.tank = null; saveAccounts(); renderMysteryMenu();
+    });
 
     function tradeAccount() {
       return selectedAccounts()[0] || game.accounts[0];
@@ -3558,6 +3583,9 @@
       normalizedSlots[activeTankSlot].unlocked = true;
       if (account?.mysteryTracksUnlocked) {
         for (const slot of normalizedSlots) slot.tankBay.owned.tracks.electric = true;
+      }
+      if (account?.mysteryShrinkUnlocked) {
+        for (const slot of normalizedSlots) slot.tankBay.owned.armor.shrink = true;
       }
       const activeSlot = normalizedSlots[activeTankSlot];
       return {
@@ -4249,7 +4277,7 @@
         tanks: [], bullets: [], particles: [], trackMarks: [], wrecks: [],
         obstacles: [], terrain: [], pickups: [], hazards: [], airstrikes: [],
         airstrikeAim: null, blueRoom: null, siege: null, capture: null, roundExit: null,
-        entryDoor: null, mapSpinTimer: 0, pendingRoundEnd: null, pendingWinCheck: false, shake: 0
+        entryDoor: null, sideRoom: null, desertWeather: null, mapSpinTimer: 0, pendingRoundEnd: null, pendingWinCheck: false, shake: 0
       });
       const account = garageAccount(), slot = accountTankSlot(account);
       const tank = makeTank({
@@ -4610,6 +4638,9 @@
 
     function updatePlayground(dt) {
       const room = game.playground, tank = room.tank;
+      updateShrinkPower(tank, dt);
+      updateElectricSplit(tank, dt);
+      updatePowerButtons();
       if (room.fall !== undefined) {
         updatePlaygroundPits(room, dt);
         return;
@@ -5076,6 +5107,8 @@
 
     function startAir() {
       if (game.air) saveAirBrains();
+      game.sideRoom = null;
+      game.desertWeather = null;
       WORLD.w = WORLD_AIR.w;
       WORLD.h = WORLD_AIR.h;
       game.mode = "air";
@@ -5741,7 +5774,8 @@
       },
       armor: {
         standard: { name: "Standard Body", cost: 0, hpBonus: 0, armorLevel: 0, color: COLORS.player[0], bodyStyle: "classic" },
-        extra: { name: "Armored Body", cost: 110, hpBonus: 35, armorLevel: 2, color: "#51616d", bodyStyle: "heavy" }
+        extra: { name: "Armored Body", cost: 110, hpBonus: 35, armorLevel: 2, color: "#51616d", bodyStyle: "heavy" },
+        shrink: { name: "Shrink Body", cost: 0, hpBonus: 0, armorLevel: 0, color: "#2f6f54", bodyStyle: "classic", shrink: true, chestOnly: true }
       },
       utilities: {
         none: { name: "No Rear Gear", cost: 0 },
@@ -5777,6 +5811,7 @@
         waterGlide: !!tracks.waterGlide,
         floatDodge: !!tracks.floatDodge,
         electricSplit: !!tracks.electricSplit,
+        shrinkBody: !!armor.shrink,
         armorLevel: armor.armorLevel,
         gunStyle: tankBay.selectedGun === "double" ? "double" : tankBay.selectedGun === "heavy" ? "heavy" : tankBay.selectedGun === "laser" ? "laser" : tankBay.selectedGun === "cannon" ? "cannon" : tankBay.selectedGun === "himars" ? "himars" : "standard",
         utility: tankBay.selectedUtility || "none"
@@ -5902,6 +5937,7 @@
       slot.unlocked = true;
       slot.tankOwned = true;
       if (account.mysteryTracksUnlocked) slot.tankBay.owned.tracks.electric = true;
+      if (account.mysteryShrinkUnlocked) slot.tankBay.owned.armor.shrink = true;
       saveAccounts();
       syncShopAccount();
       renderTankBay();
@@ -6049,7 +6085,7 @@
 
     const bayPartOrder = {
       gun: ["standard", "heavy", "double", "laser", "cannon", "himars"],
-      armor: ["standard", "extra"],
+      armor: ["standard", "extra", "shrink"],
       tracks: ["heavy", "standard", "wheels", "hover", "float", "electric"],
       utility: ["none", "mineDropper", "mineDestroyer"]
     };
@@ -6065,7 +6101,8 @@
       },
       armor: {
         standard: "Normal body armor.",
-        extra: "More health and visible plates."
+        extra: "More health and visible plates.",
+        shrink: "Mystery chest body. Shrink for 30 seconds, then recharge for 10 seconds."
       },
       tracks: {
         standard: "Normal tracks.",
@@ -6073,7 +6110,7 @@
         wheels: "Fast tires, less health.",
         hover: "Fast hover bubble. Skims over water, low health.",
         float: "Fast white float pad. Skims over water, adds a little health, and every fourth shell, rocket, or artillery hit passes underneath.",
-        electric: "Disconnected electric tracks. Split apart for 30 seconds and destroy an enemy caught between them."
+        electric: "Mystery chest tracks. Split apart, then recharge for 10 seconds."
       },
       utility: {
         none: "No rear attachment.",
@@ -6123,6 +6160,9 @@
       }
       const cost = pendingBuildCost();
       const hasLocked = pending.some((part) => !game.tankBay.owned[part.group][part.id]);
+      if (pending.some((part) => (part.id === "electric" || part.id === "shrink") && !game.tankBay.owned[part.group][part.id])) {
+        bayEquipButton.textContent = "Mystery Chest Only"; bayEquipButton.disabled = true; return;
+      }
       bayEquipButton.textContent = hasLocked ? `Buy Build ${cost}` : `Equip ${pending.length} Part${pending.length === 1 ? "" : "s"}`;
       bayEquipButton.disabled = hasLocked && game.steelBucks < cost;
     }
@@ -6171,6 +6211,7 @@
     function buyOrSelectPart(type, id = null) {
       const pending = id ? [{ type, id, group: partGroup(type) }] : pendingPreviewParts();
       if (!pending.length) return;
+      if (pending.some((part) => (part.id === "electric" || part.id === "shrink") && !game.tankBay.owned[part.group][part.id])) return;
       const totalCost = id ? (game.tankBay.owned[pending[0].group][id] ? 0 : tankParts[pending[0].group]?.[id]?.cost || 0) : pendingBuildCost();
       if (game.steelBucks < totalCost) return;
       game.steelBucks -= totalCost;
@@ -6465,6 +6506,7 @@
         const difficulty = mode === "team" ? game.wave : isSoloMode(mode) ? game.level : game.wave;
         spawnEnemies(difficulty);
       }
+      setupExpeditionFeatures(stage);
       if (mode !== "blueRoom") spawnStartingHealthPickups();
       sanitizeSpawnLayout();
 
@@ -6832,6 +6874,15 @@
         floatDodge: !!config.floatDodge,
         floatHitCount: 0,
         electricTracks: !!config.electricTracks,
+        optionalSecret: !!config.optionalSecret,
+        dualLauncher: !!config.dualLauncher,
+        shrinkBody: !!config.shrinkBody,
+        shrinkTime: 0,
+        shrinkCooldown: 0,
+        splitCooldown: 0,
+        baseVisualScale: config.visualScale || 1,
+        baseRadius: config.r || 25,
+        baseShellRadius: config.shellRadius || 7,
         electricSplitTime: 0,
         electricSplitTotal: ELECTRIC_SPLIT_DURATION,
         electricSplitVictims: new Set(),
@@ -7081,6 +7132,140 @@
       }
       siege.barrages = siege.barrages.filter((barrage) => !barrage.hit || barrage.boom > 0);
     }
+    function secretStages() {
+      const rng = seededRng("buried-vaults-v1");
+      return { split: 21 + Math.floor(rng() * 9), shrink: 32 + Math.floor(rng() * 8) };
+    }
+
+    function setupExpeditionFeatures(stage) {
+      game.sideRoom = null;
+      game.desertWeather = isDesertBiome() ? { elapsed: 0, start: Math.random() < .5 ? 35 + Math.random() * 95 : 420,
+        intensity: 0, forced: false } : null;
+      if (!["single", "team"].includes(game.mode) || !["classic", "canal"].includes(game.arenaMap)) return;
+      const stages = secretStages();
+      const type = stage === stages.split ? "split" : stage === stages.shrink ? "shrink" : null;
+      if (!type) return;
+      const hall = type === "split" ? 76 : 17;
+      const area = { x: 155, y: 170, w: 1345, h: 620 };
+      game.obstacles = game.obstacles.filter((wall) => !rectsOverlap(area, wall));
+      game.terrain = game.terrain.filter((terrain) => !rectsOverlap(area, terrain));
+      game.hazards = game.hazards.filter((hazard) => !pointInRect(hazard.x, hazard.y, area));
+      const walls = [
+        { x: 190, y: 480 - hall - 26, w: 844, h: 26 }, { x: 190, y: 480 + hall, w: 844, h: 26 },
+        { x: 1000, y: 200, w: 34, h: 480 - hall - 200 }, { x: 1000, y: 480 + hall, w: 34, h: 760 - 480 - hall },
+        { x: 1000, y: 200, w: 470, h: 34 }, { x: 1000, y: 760, w: 470, h: 34 }, { x: 1436, y: 200, w: 34, h: 594 }
+      ];
+      if (type === "split") walls.push({ x: 256, y: 437, w: 584, h: 86 });
+      game.obstacles.push(...walls.map((wall, i) => ({ ...wall, kind: "wall", secretWall: true, id: `vault-${i}` })));
+      const claimKey = `vault-${type}`;
+      const claimed = game.progress.secretRoomLoot?.[claimKey] || [];
+      game.sideRoom = { type, area, hall, revealed: false, claimKey, time: 0,
+        room: { x: 1034, y: 234, w: 402, h: 526 },
+        loot: Array.from({ length: 6 }, (_, i) => ({ x: 1330 + Math.cos(i * Math.PI / 3) * 68, y: 480 + Math.sin(i * Math.PI / 3) * 91, claimed: claimed.includes(i) })) };
+      for (const tank of game.tanks) if (pointInRect(tank.x, tank.y, area)) { tank.x = 110; tank.y = 835; }
+      game.tanks.push(makeTank({ id: "vault-guardian", controller: "ai", team: "enemies", x: 1168, y: 480,
+        color: "#8c6642", hp: 144, maxHp: 144, speed: 1, reloadTime: 2.3, bulletDamage: 12, bulletSpeed: 280,
+        rocketOnly: true, rocketDamage: 32, gunStyle: "twinRocket", dualLauncher: true, optionalSecret: true }));
+    }
+
+    function updateExpeditionFeatures(dt) {
+      const vault = game.sideRoom;
+      if (vault) {
+        vault.time += dt;
+        const players = game.tanks.filter((tank) => tank.alive && tank.controller === "human");
+        if (players.some((tank) => pointInRect(tank.x, tank.y, { x: 865, y: 480 - vault.hall, w: 170, h: vault.hall * 2 }) || pointInRect(tank.x, tank.y, vault.room))) vault.revealed = true;
+        for (const [index, token] of vault.loot.entries()) {
+          if (token.claimed || !vault.revealed) continue;
+          const player = players.find((tank) => Math.hypot(tank.x - token.x, tank.y - token.y) < tank.r + 18);
+          if (!player) continue;
+          const account = game.accounts[player.accountId];
+          account.goldenBullets = (account.goldenBullets || 0) + 2;
+          token.claimed = true;
+          game.progress.secretRoomLoot ||= {};
+          game.progress.secretRoomLoot[vault.claimKey] = vault.loot.flatMap((item, i) => item.claimed ? [i] : []);
+          saveAccounts(); saveProgress(); updateCurrencyHud(); animateGoldenCollection(2);
+          playTone(640, .1, "triangle", .13);
+        }
+      }
+      const weather = game.desertWeather;
+      if (!weather || !isDesertBiome()) return;
+      weather.elapsed += dt;
+      if (weather.elapsed >= 420 && !weather.forced) {
+        weather.forced = true;
+        if (weather.intensity < .1) weather.start = weather.elapsed;
+      }
+      const t = weather.elapsed - weather.start;
+      const smooth = (n) => { const x = clamp(n, 0, 1); return x * x * (3 - 2 * x); };
+      weather.intensity = t < 0 ? 0 : t < 45 ? smooth(t / 45) : t < 80 ? 1 : 1 - smooth((t - 80) / 65);
+      if (t > 145) { weather.start = weather.elapsed + 90 + Math.random() * 100; weather.intensity = 0; }
+    }
+
+    function updateSandstormAudio() {
+      const strength = !document.hidden && game.state === "playing" && isDesertBiome() && game.soundEnabled ? game.desertWeather?.intensity || 0 : 0;
+      if (!audioContext || audioContext.state !== "running") return;
+      if (strength > .01 && !game.stormAudio) {
+        const buffer = audioContext.createBuffer(1, audioContext.sampleRate * 3, audioContext.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        const source = audioContext.createBufferSource(), filter = audioContext.createBiquadFilter(), gain = audioContext.createGain();
+        source.buffer = buffer; source.loop = true; filter.type = "lowpass"; filter.frequency.value = 780;
+        gain.gain.value = 0; source.connect(filter); filter.connect(gain); gain.connect(audioContext.destination); source.start();
+        game.stormAudio = { source, gain };
+      }
+      if (game.stormAudio) game.stormAudio.gain.gain.setTargetAtTime(strength * .33, audioContext.currentTime, .2);
+    }
+
+    addEventListener("visibilitychange", updateSandstormAudio);
+
+    function drawSideRoom() {
+      const vault = game.sideRoom;
+      if (!vault || !["single", "team"].includes(game.mode)) return;
+      if (!vault.revealed) {
+        ctx.fillStyle = isDesertBiome() ? "#cda66d" : "#65836b";
+        ctx.fillRect(865, 480 - vault.hall, 135, vault.hall * 2);
+        ctx.fillRect(vault.room.x, vault.room.y, vault.room.w, vault.room.h);
+        return;
+      }
+      for (const token of vault.loot) {
+        if (token.claimed) continue;
+        ctx.save(); ctx.translate(token.x, token.y); ctx.rotate(vault.time * 1.6);
+        ctx.fillStyle = "#8c6232"; roundRect(-17, -9, 36, 18, 5); ctx.fill();
+        ctx.fillStyle = "#ffcf64"; roundRect(-15, -7, 30, 14, 4); ctx.fill();
+        ctx.fillStyle = "#fff4b1"; ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(11, -7); ctx.lineTo(11, 7); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#e99d32"; ctx.fillRect(-19, -8, 5, 16); ctx.restore();
+      }
+    }
+
+    function drawSandstorm(camera, viewport) {
+      const intensity = game.desertWeather?.intensity || 0;
+      if (!isDesertBiome() || intensity <= .001) return;
+      const t = game.desertWeather.elapsed;
+      const player = game.tanks.find((tank) => tank.controller === "human" && tank.alive);
+      const x = player ? viewport.x + (player.x - camera.x) * camera.scale : viewport.x + viewport.w / 2;
+      const y = player ? viewport.y + (player.y - camera.y) * camera.scale : viewport.y + viewport.h / 2;
+      const radius = Math.min(viewport.w, viewport.h) * (.8 - intensity * .4);
+      ctx.save(); ctx.beginPath(); ctx.rect(viewport.x, viewport.y, viewport.w, viewport.h); ctx.clip();
+      const haze = ctx.createRadialGradient(x, y, radius * .22, x, y, radius);
+      haze.addColorStop(0, `rgba(214,187,129,${intensity * .12})`);
+      haze.addColorStop(.65, `rgba(214,187,129,${intensity * .42})`);
+      haze.addColorStop(1, `rgba(207,179,118,${intensity * .96})`);
+      ctx.fillStyle = haze; ctx.fillRect(viewport.x, viewport.y, viewport.w, viewport.h);
+      for (let i = 0; i < 9; i++) {
+        const cx = viewport.x + ((i * 273 + t * 35) % (viewport.w + 500)) - 250;
+        const cy = viewport.y + (i * 193 % viewport.h) + Math.sin(t * .25 + i) * 45;
+        const cloud = ctx.createRadialGradient(cx, cy, 0, cx, cy, 220);
+        cloud.addColorStop(0, `rgba(239,211,155,${intensity * .19})`); cloud.addColorStop(1, "rgba(239,211,155,0)");
+        ctx.fillStyle = cloud; ctx.fillRect(cx - 220, cy - 220, 440, 440);
+      }
+      ctx.strokeStyle = `rgba(255,237,188,${intensity * .2})`; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 105; i++) {
+        const px = viewport.x + ((i * 137.2 + t * (180 + i % 7 * 12)) % (viewport.w + 100)) - 50;
+        const py = viewport.y + ((i * 67.7 + t * 23) % viewport.h);
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 20 + i % 21, py - 5); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     function spawnEnemies(difficulty) {
       if (game.mode === "siege") {
         spawnSiegeEnemies();
@@ -7817,6 +8002,7 @@
       const hazards = options.hazards !== false;
       for (const tank of tanks) {
         if (!tank.alive) continue;
+        updateShrinkPower(tank, dt);
         tank.reload = Math.max(0, tank.reload - dt);
         tank.rocketReload = Math.max(0, tank.rocketReload - dt);
         tank.launcherReload = Math.max(0, tank.launcherReload - dt);
@@ -7838,9 +8024,59 @@
       }
       updateRocketPods(dt, tanks);
       updateLasers(dt, tanks);
+      updatePowerButtons();
+    }
+
+    function applyShrinkScale(tank) {
+      const scale = tank.alive && tank.shrinkTime > 0 ? .5 : 1;
+      tank.visualScale = (tank.baseVisualScale || 1) * scale;
+      tank.r = (tank.baseRadius || 25) * scale;
+      tank.shellRadius = (tank.baseShellRadius || 7) * scale;
+    }
+
+    function updateShrinkPower(tank, dt) {
+      tank.shrinkCooldown = Math.max(0, tank.shrinkCooldown - dt);
+      if (tank.shrinkTime > 0) {
+        tank.shrinkTime = Math.max(0, tank.shrinkTime - dt);
+        if (!tank.shrinkTime) {
+          tank.shrinkCooldown = 10;
+          const oldX = tank.x, oldY = tank.y;
+          applyShrinkScale(tank);
+          if (!tank.garageWorld) {
+            resolveTankObstacleOverlap(tank);
+            if (collidesTank(tank)) {
+              tank.x = oldX; tank.y = oldY; tank.shrinkTime = .1;
+            }
+          }
+          burst(tank.x, tank.y, "#7ae5fa", 12, 110);
+        }
+      }
+      applyShrinkScale(tank);
+    }
+
+    function activateShrink(index) {
+      const tank = controllableTankForPlayer(index);
+      if (!tank?.alive || !tank.shrinkBody || tank.shrinkTime > 0 || tank.shrinkCooldown > 0) return;
+      tank.shrinkTime = 30;
+      applyShrinkScale(tank);
+      burst(tank.x, tank.y, "#7ae5fa", 18, 130);
+      playTone(580, .12, "triangle", .1);
+      updatePowerButtons();
+    }
+
+    function updatePowerButtons() {
+      document.querySelectorAll(".controlZone").forEach((zone) => {
+        const tank = controllableTankForPlayer(Number(zone.dataset.player));
+        const button = zone.querySelector(".shrinkButton");
+        if (!button) return;
+        button.classList.toggle("hidden", !tank?.alive || !tank.shrinkBody);
+        button.textContent = tank?.shrinkTime > 0 ? `${Math.ceil(tank.shrinkTime)}s` : tank?.shrinkCooldown > 0 ? `${Math.ceil(tank.shrinkCooldown)}s` : "Shrink";
+        button.disabled = !!tank && (tank.shrinkTime > 0 || tank.shrinkCooldown > 0);
+      });
     }
 
     function updateElectricSplit(tank, dt, tanks = game.tanks) {
+      tank.splitCooldown = Math.max(0, tank.splitCooldown - dt);
       if (!tank.electricTracks || tank.electricSplitTime <= 0) return;
       const captured = tank.electricCapturedId
         ? tanks.find((other) => other.id === tank.electricCapturedId && other.alive)
@@ -7855,13 +8091,14 @@
       const forwardY = Math.sin(tank.bodyAngle);
       const sideX = -forwardY;
       const sideY = forwardX;
+      const scale = tank.visualScale || 1;
       for (const other of tanks) {
         if (!other.alive || other === tank || sameTeam(other.team, tank.team) || tank.electricSplitVictims.has(other.id)) continue;
         const dx = other.x - tank.x;
         const dy = other.y - tank.y;
         const forwardDistance = dx * forwardX + dy * forwardY;
         const sideDistance = dx * sideX + dy * sideY;
-        if (Math.abs(forwardDistance) > other.r + 17 || Math.abs(sideDistance) > 31) continue;
+        if (Math.abs(forwardDistance) > other.r + 17 * scale || Math.abs(sideDistance) > 31 * scale) continue;
         tank.electricSplitVictims.add(other.id);
         burst(other.x, other.y, "#bffbff", 34, 330);
         burst(other.x, other.y, "#2ec4b6", 22, 240);
@@ -7871,6 +8108,7 @@
         break;
       }
       if (tank.electricSplitTime <= 0) {
+        tank.splitCooldown = 10;
         resolveTankObstacleOverlap(tank);
         tank.electricSplitVictims.clear();
         burst(tank.x, tank.y, "#69e7ff", 12, 150);
@@ -7935,6 +8173,8 @@
       captured.vx = owner.vx;
       captured.vy = owner.vy;
       captured.trackOffset = owner.trackOffset;
+      captured.shrinkTime = owner.shrinkTime;
+      applyShrinkScale(captured);
     }
 
     function updateCapturedElectricTank(captured, tanks = game.tanks) {
@@ -7960,6 +8200,8 @@
       captured.capturedOriginalTeam = null;
       captured.capturedOriginalController = null;
       captured.capturedOriginalPlayerIndex = null;
+      captured.shrinkTime = 0;
+      applyShrinkScale(captured);
     }
 
     function releaseElectricCapture(owner, destroyCaptured = false, tanks = game.tanks) {
@@ -7970,6 +8212,7 @@
         owner.electricCapturedId = null;
         owner.carriedTank = null;
         owner.electricSplitTime = 0;
+        owner.splitCooldown = 10;
         owner.electricSplitVictims.clear();
       }
       if (captured) {
@@ -7982,6 +8225,7 @@
     }
 
     function update(dt) {
+      updateSandstormAudio();
       updateTankSlotClocks(dt);
       if (game.state === "playground") {
         if (playgroundScreens.playground.classList.contains("active")) updatePlayground(dt);
@@ -8012,6 +8256,7 @@
         }
         return;
       }
+      updateExpeditionFeatures(dt);
       if (game.mode === "blueRoom") {
         updateBlueRoom(dt);
         return;
@@ -8339,6 +8584,16 @@
     }
 
     function updateAiTank(tank, dt) {
+      if (tank.optionalSecret) {
+        if (!game.sideRoom?.revealed) return;
+        const target = nearestEnemy(tank);
+        if (!target) return;
+        tank.turretAngle = lerpAngle(tank.turretAngle, Math.atan2(target.y - tank.y, target.x - tank.x), clamp(dt * 3, 0, 1));
+        if (Math.hypot(target.x - tank.x, target.y - tank.y) < 750 && tank.rocketReload <= 0 && hasLineOfSight(tank.x, tank.y, target.x, target.y)) {
+          fireRocket(tank, Math.cos(tank.turretAngle), Math.sin(tank.turretAngle));
+        }
+        return;
+      }
       if (tank.aiRole === "blueRoomSubject") {
         updateBlueRoomAI(tank, dt);
         return;
@@ -8791,7 +9046,8 @@
       const dy = other.y - splitter.y;
       const forwardDistance = dx * Math.cos(splitter.bodyAngle) + dy * Math.sin(splitter.bodyAngle);
       const sideDistance = dx * -Math.sin(splitter.bodyAngle) + dy * Math.cos(splitter.bodyAngle);
-      return Math.abs(forwardDistance) <= other.r + 34 && Math.abs(sideDistance) <= 35;
+      const scale = splitter.visualScale || 1;
+      return Math.abs(forwardDistance) <= other.r + 34 * scale && Math.abs(sideDistance) <= 35 * scale;
     }
 
     function barricadeCenter(wall) {
@@ -8835,7 +9091,7 @@
     }
 
     function tankHitbox(tank) {
-      const size = Math.max(34, tank.r * 1.55);
+      const size = Math.max(34, (tank.baseRadius || tank.r) * 1.55) * (tank.shrinkTime > 0 ? .5 : 1);
       return { x: tank.x - size / 2, y: tank.y - size / 2, w: size, h: size };
     }
 
@@ -9170,12 +9426,10 @@
       const count = goldenShot ? 1 : tank.shellCount || 1;
       const raisedId = currentRaisedTerrainId(tank.x, tank.y);
       const bossShell = tank.aiRole === "boss10" || tank.aiRole === "boss20" || tank.aiRole === "boss30";
-      const muzzles = electricSplitActive(tank)
-        ? electricTrackWeaponMuzzles(tank, 34, shotAngle)
-        : [{ x: tank.x + ax * 34, y: tank.y + ay * 34 }];
+      const muzzles = electricTrackWeaponMuzzles(tank, 34, shotAngle);
       for (const muzzle of muzzles) {
         for (let i = 0; i < count; i++) {
-          const offset = count === 1 ? 0 : (i === 0 ? -7 : 7);
+          const offset = (count === 1 ? 0 : (i === 0 ? -7 : 7)) * (tank.shrinkTime > 0 ? .5 : 1);
           const sideX = Math.cos(shotAngle + Math.PI / 2) * offset;
           const sideY = Math.sin(shotAngle + Math.PI / 2) * offset;
           projectileStoreFor(tank).push({
@@ -9185,6 +9439,7 @@
             vy: ay * tank.bulletSpeed,
             r: tank.shellRadius || 7,
             type: "shell",
+            visualScale: tank.shrinkTime > 0 ? .5 : 1,
             angle: shotAngle,
             life: bossShell ? 7 : 4.8,
             team: tank.team,
@@ -9296,16 +9551,21 @@
       tank.rocketReload = tank.rocketReloadTime;
       const sideX = Math.cos(tank.turretAngle + Math.PI / 2) * 13;
       const sideY = Math.sin(tank.turretAngle + Math.PI / 2) * 13;
-      const muzzles = electricSplitActive(tank)
+      const muzzles = electricSplitActive(tank) || tank.shrinkTime > 0
         ? electricTrackWeaponMuzzles(tank, 39, tank.turretAngle)
         : [{ x: tank.x + ax * 39 + sideX, y: tank.y + ay * 39 + sideY }];
+      if (tank.dualLauncher) {
+        const base = electricTrackWeaponMuzzles(tank, 39)[0];
+        muzzles.splice(0, muzzles.length, ...[-1, 1].map((side) => ({ x: base.x - ay * side * 13, y: base.y + ax * side * 13 })));
+      }
       for (const muzzle of muzzles) {
         projectileStoreFor(tank).push({
           x: muzzle.x,
           y: muzzle.y,
           vx: ax * (tank.rocketSpeed || 430),
           vy: ay * (tank.rocketSpeed || 430),
-          r: 10,
+          r: tank.shrinkTime > 0 ? 5 : 10,
+          visualScale: tank.shrinkTime > 0 ? .5 : 1,
           type: "rocket",
           angle: tank.turretAngle,
           life: 2.35,
@@ -9364,14 +9624,14 @@
       const angle = baseAngle + (target && tank.launcherTargets.length >= 6 ? 0 : spread);
       const ax = Math.cos(angle);
       const ay = Math.sin(angle);
-      const trackMuzzles = electricSplitActive(tank) ? electricTrackWeaponMuzzles(tank, 42, angle) : null;
-      const muzzle = trackMuzzles ? trackMuzzles[index % trackMuzzles.length] : { x: tank.x + ax * 42, y: tank.y + ay * 42 };
+      const muzzle = electricTrackWeaponMuzzles(tank, 42, angle)[0];
       projectileStoreFor(tank).push({
         x: muzzle.x,
         y: muzzle.y,
         vx: ax * 470,
         vy: ay * 470,
-        r: 11,
+        r: tank.shrinkTime > 0 ? 5.5 : 11,
+        visualScale: tank.shrinkTime > 0 ? .5 : 1,
         type: "rocket",
         himarsRocket: true,
         tracking: !!target,
@@ -9389,7 +9649,7 @@
         highShot: true,
         ignoreObstacles: true,
         skippedWallId: null,
-        proximityRadius: 18,
+        proximityRadius: tank.shrinkTime > 0 ? 9 : 18,
         damage: 64
       });
       burst(muzzle.x + ax * 4, muzzle.y + ay * 4, "#8d41c7", 10, 185);
@@ -9968,6 +10228,8 @@
           restoreCapturedElectricTank(tank, false);
         }
         tank.alive = false;
+        tank.shrinkTime = 0;
+        applyShrinkScale(tank);
         tank.electricSplitTime = 0;
         tank.electricSplitVictims.clear();
         tank.hp = 0;
@@ -10140,6 +10402,12 @@
     }
 
     function pointInTankViewport(tank, x, y, padding = 0) {
+      const storm = game.desertWeather?.intensity || 0;
+      if (isDesertBiome() && storm > .01) {
+        const { camera, width, height } = tankViewport(tank);
+        const range = Math.min(width, height) / (camera?.scale || 1) * (.8 - storm * .4);
+        if (Math.hypot(tank.x - x, tank.y - y) > range + padding) return false;
+      }
       const { camera, width, height } = tankViewport(tank);
       if (!camera) return Math.abs(x - tank.x) <= width / 1.6 + padding && Math.abs(y - tank.y) <= height / 1.6 + padding;
       const worldWidth = width / camera.scale;
@@ -10229,6 +10497,8 @@
     }
 
     function hasLineOfSight(x1, y1, x2, y2, elevatedSight = false) {
+      if (isDesertBiome() && game.desertWeather?.intensity > 0 && Math.hypot(x2 - x1, y2 - y1) > 850 * (1 - game.desertWeather.intensity * .5)) return false;
+      if (game.sideRoom && !game.sideRoom.revealed && pointInRect(x2, y2, game.sideRoom.room) !== pointInRect(x1, y1, game.sideRoom.room)) return false;
       if (!elevatedSight) {
         for (const terrain of game.terrain) {
           if (terrain.kind === "high" && lineIntersectsRect(x1, y1, x2, y2, terrain)) return false;
@@ -10549,7 +10819,7 @@
       }
       game.pendingWinCheck = false;
       const players = game.tanks.filter((t) => t.controller === "human" && t.alive);
-      const enemies = game.tanks.filter((t) => t.controller === "ai" && t.alive);
+      const enemies = game.tanks.filter((t) => t.controller === "ai" && t.alive && !t.optionalSecret);
 
       if (game.mode === "versus" || game.mode === "versusTeams") {
         const aliveTeams = [...new Set(players.map((tank) => tank.team))];
@@ -10763,7 +11033,7 @@
       game.shake = 0;
       game.wrecks = [];
       game.pickups = [];
-      game.tanks = game.tanks.filter((tank) => tank.controller === "human" || (tank.capturedById &&
+      game.tanks = game.tanks.filter((tank) => tank.controller === "human" || (tank.optionalSecret && tank.alive) || (tank.capturedById &&
         game.tanks.some((owner) => owner.id === tank.capturedById && owner.alive && owner.electricCapturedId === tank.id)));
       for (const tank of game.tanks) {
         tank.laserSegments = [];
@@ -10855,6 +11125,7 @@
     }
 
     function updateRoundExit(dt) {
+      updateExpeditionFeatures(dt);
       const exit = game.roundExit;
       exit.time += dt;
       const driveableTanks = game.tanks.filter((tank) => tank.alive);
@@ -11154,12 +11425,14 @@
       for (const tank of game.tanks) if (tank.alive && !tank.capturedById) drawTank(tank);
       if (game.mode === "air") drawAirGrabbers(camera.scale);
       if (game.roundExit) for (const tank of game.tanks) if (tank.controller === "human" && !tank.alive) drawBrokenExitTank(tank.x, tank.y, tank.bodyAngle);
-      if (!game.roundExit) for (const tank of game.tanks) if (tank.alive) drawHealth(tank);
+      if (!game.roundExit) for (const tank of game.tanks) if (tank.alive && (!tank.optionalSecret || game.sideRoom?.revealed)) drawHealth(tank);
       if (game.mode === "blueRoom") drawBlueRoomForceField();
       if (game.airstrikeAim) drawAirstrikeAim(game.airstrikeAim);
       drawParticles();
+      drawSideRoom();
       ctx.restore();
       if (game.capture) drawCaptureScoreboard(viewport);
+      drawSandstorm(camera, viewport);
     }
 
     function drawBattleDoor() {
@@ -11757,6 +12030,11 @@
     }
 
     function drawObstacle(wall) {
+      if (wall.secretWall) {
+        ctx.fillStyle = "#334952"; roundRect(wall.x, wall.y + 5, wall.w, wall.h, 6); ctx.fill();
+        ctx.fillStyle = "#607e88"; roundRect(wall.x, wall.y, wall.w, wall.h, 6); ctx.fill();
+        return;
+      }
       if (wall.kind === "barricade") {
         drawBarricade(wall);
         return;
@@ -12627,8 +12905,13 @@
     function drawElectricTracks(tank) {
       const split = electricSplitActive(tank);
       const separation = split ? ELECTRIC_SPLIT_SEPARATION : 27;
-      drawTread(-30, -separation - 7, tank.trackOffset, tank.trackColor);
-      drawTread(-30, separation - 7, tank.trackOffset, tank.trackColor);
+      if (split) {
+        drawElectricSplitTread(-separation, tank.trackOffset, tank.trackColor);
+        drawElectricSplitTread(separation, tank.trackOffset, tank.trackColor);
+      } else {
+        drawTread(-30, -27, tank.trackOffset, tank.trackColor);
+        drawTread(-30, 15, tank.trackOffset, tank.trackColor);
+      }
       if (tank.electricCapturedId) return;
       ctx.save();
       ctx.strokeStyle = "#d7fdff";
@@ -12671,6 +12954,7 @@
     }
 
     function drawTank(tank, part = "all") {
+      if (tank.optionalSecret && !game.sideRoom?.revealed) return;
       if (part === "all" && tank.carriedTank?.alive) {
         drawTank(tank, "hull");
         drawTank(tank.carriedTank, "hull");
@@ -12697,7 +12981,7 @@
         ctx.scale(visualScale, visualScale);
         ctx.fillStyle = "rgba(20,33,61,.22)";
         ctx.beginPath();
-        ctx.arc(0, tank.r * .4, tank.r * .92, 0, Math.PI * 2);
+        ctx.arc(0, (tank.baseRadius || tank.r) * .4, (tank.baseRadius || tank.r) * .92, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -12825,6 +13109,15 @@
       ctx.restore();
 
       }
+      if (tank.shrinkBody && part !== "turret") {
+        ctx.save(); ctx.translate(tank.x, tank.y); ctx.rotate(tank.bodyAngle); ctx.scale(visualScale, visualScale);
+        ctx.strokeStyle = "#6ce6ff"; ctx.lineWidth = 3;
+        for (const side of [-1, 1]) {
+          ctx.beginPath(); ctx.moveTo(-21, side * 17); ctx.lineTo(-12, side * 11); ctx.lineTo(-5, side * 18);
+          ctx.lineTo(5, side * 11); ctx.lineTo(18, side * 16); ctx.stroke();
+        }
+        ctx.restore();
+      }
       if (part === "hull") return;
       ctx.save();
       ctx.translate(tank.x, tank.y);
@@ -12864,6 +13157,13 @@
           ctx.moveTo(7, 0);
           ctx.lineTo(42, 0);
           ctx.stroke();
+        }
+      } else if (tank.gunStyle === "twinRocket") {
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = "#303d49"; roundRect(-11, side * 13 - 8, 52, 16, 5); ctx.fill();
+          ctx.fillStyle = "#7b8b91"; roundRect(-6, side * 13 - 5, 41, 10, 3); ctx.fill();
+          ctx.fillStyle = "#d59441"; ctx.fillRect(27, side * 13 - 4, 12, 8);
+          ctx.fillStyle = "#172432"; ctx.fillRect(37, side * 13 - 6, 5, 12);
         }
       } else if (tank.gunStyle === "himars") {
         const raised = tank.launcherRaise || 0;
@@ -13292,6 +13592,13 @@
           pctx.fillRect(-bodyW / 2 + 18, bodyY + 13, bodyW - 44, 12);
         }
 
+        if (tankClass.shrinkBody) {
+          pctx.strokeStyle = "#71e5f8"; pctx.lineWidth = 6;
+          pctx.beginPath();
+          pctx.moveTo(-bodyW / 2 + 12, bodyY + 44); pctx.lineTo(-60, bodyY + 29);
+          pctx.lineTo(-27, bodyY + 53); pctx.lineTo(9, bodyY + 29); pctx.lineTo(43, bodyY + 51); pctx.lineTo(bodyW / 2 - 10, bodyY + 37);
+          pctx.stroke();
+        }
         if (tankClass.armorLevel > 0) {
           pctx.fillStyle = "#dbe4ee";
           pctx.strokeStyle = "#8093a8";
@@ -13702,6 +14009,7 @@
         ctx.translate(0, -altitude);
       }
       ctx.rotate(bullet.angle);
+      ctx.scale(bullet.visualScale || 1, bullet.visualScale || 1);
       if (bullet.type === "rocket") {
         ctx.fillStyle = bullet.himarsRocket ? "#8d41c7" : "#ef476f";
         roundRect(-10, -5, 24, 10, 5);
@@ -13781,7 +14089,7 @@
         ctx.save();
         ctx.globalAlpha = .82;
         ctx.strokeStyle = "#69e7ff";
-        ctx.lineWidth = 7;
+        ctx.lineWidth = tank.shrinkTime > 0 ? 3.5 : 7;
         ctx.shadowColor = "#69e7ff";
         ctx.shadowBlur = 18;
         for (const segment of segments) {
@@ -13792,7 +14100,7 @@
         }
         ctx.globalAlpha = .95;
         ctx.strokeStyle = "#fff7df";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = tank.shrinkTime > 0 ? 1 : 2;
         ctx.shadowBlur = 0;
         for (const segment of segments) {
           ctx.beginPath();
@@ -13869,6 +14177,7 @@
         playTone(76, .25, "sawtooth", .13);
         return;
       }
+      if (tank.splitCooldown > 0) return;
       if (tank.electricSplitTime > 0) return;
       tank.electricSplitTime = tank.electricSplitTotal || ELECTRIC_SPLIT_DURATION;
       tank.electricSplitVictims.clear();
@@ -13886,7 +14195,9 @@
         const available = !!tank && tank.alive && tank.electricTracks;
         button.classList.toggle("hidden", !available);
         button.classList.toggle("active", available && tank.electricSplitTime > 0);
+        button.disabled = !!(available && tank.splitCooldown > 0 && !tank.electricCapturedId);
         if (available && tank.electricCapturedId) button.textContent = "Crush";
+        else if (available && tank.splitCooldown > 0) button.textContent = `${Math.ceil(tank.splitCooldown)}s`;
         else button.textContent = available && tank.electricSplitTime > 0 ? `${Math.ceil(tank.electricSplitTime)}s` : "Split";
       });
     }
@@ -14220,6 +14531,11 @@
       barricadeButton.addEventListener("click", () => deployBarricade(index));
       const phaseButton = zone.querySelector(".phaseButton");
       phaseButton.addEventListener("click", () => activateElectricSplit(index));
+      const shrinkButton = document.createElement("button");
+      shrinkButton.type = "button"; shrinkButton.className = "shrinkButton hidden"; shrinkButton.textContent = "Shrink";
+      shrinkButton.title = "Shrink";
+      shrinkButton.addEventListener("click", () => activateShrink(index));
+      zone.appendChild(shrinkButton);
       const fireButton = zone.querySelector(".fire");
       let firePointerId = null;
       fireButton.addEventListener("pointerdown", (e) => {
