@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.05.9">
+  <meta name="tank-clash-build" content="2026.12.06.1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1658,7 +1658,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.9</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.1</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2051,6 +2051,9 @@
   <script>
     const canvas = document.getElementById("game");
     const ctx = canvas.getContext("2d");
+    const mainContext = ctx;
+    let canvasPixelRatio = 0;
+    let overviewRenderUntil = 0;
     const garageUi = document.getElementById("garageUi");
     const settingsMenu = document.getElementById("settingsMenu");
     const garagePlayerName = document.getElementById("garagePlayerName");
@@ -2297,7 +2300,9 @@
     }
 
     function resize() {
-      const dpr = Math.min(devicePixelRatio || 1, 2);
+      const overview = game.state === "playing" && (game.mode === "blueRoom" || game.airstrikeAim || game.airstrikes.length);
+      if (overview) overviewRenderUntil = performance.now() + 650;
+      const dpr = Math.min(devicePixelRatio || 1, overview || performance.now() < overviewRenderUntil ? 1 : 2);
       const width = Math.floor((canvas.clientWidth || innerWidth) * dpr);
       const height = Math.floor((canvas.clientHeight || innerHeight) * dpr);
       if (canvas.width !== width || canvas.height !== height) {
@@ -2305,6 +2310,7 @@
         canvas.height = height;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvasPixelRatio = dpr;
       if (game.state === "playground" && game.playground) {
         fitPlaygroundRoom(game.playground);
         updatePlaygroundDevices(game.playground, 0);
@@ -2590,7 +2596,19 @@
 
     function garageRouteNodes(layout = garageLayout()) {
       const trunkY = layout.h - 100;
-      return layout.pads.map((pad, index) => ({ x: pad.x, y: trunkY, index }));
+      return layout.pads.map((pad, index) => ({ x: pad.x, y: trunkY, index }))
+        .filter((node, index, nodes) => !nodes.slice(0, index).some((other) => other.x === node.x));
+    }
+
+    function garageCableSegments(layout) {
+      const trunkY = layout.h - 100;
+      return [
+        ...garageRouteNodes(layout).map((node) => ({
+          x1: node.x, y1: Math.min(...layout.pads.filter((pad) => pad.x === node.x).map((pad) => pad.y + layout.padRadius - 9)),
+          x2: node.x, y2: trunkY
+        })),
+        { x1: 0, y1: trunkY, x2: layout.w, y2: trunkY }
+      ];
     }
 
     function focusGarageAt(x, y) {
@@ -3042,12 +3060,15 @@
       ctx.fillStyle = "#172432"; ctx.fillRect(0, 0, innerWidth, innerHeight);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, innerWidth, innerHeight); ctx.clip();
       ctx.scale(camera.scale, camera.scale); ctx.translate(-camera.x, -camera.y);
-      drawGarageFloor(layout); drawGarageWalls(layout);
+      drawGarageFloor(layout);
+      const cables = garageCableSegments(layout);
+      for (const [color, width] of [["#344f5c", 20], ["#69d9e8", 4]]) {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+        for (const line of cables) { ctx.moveTo(line.x1, line.y1); ctx.lineTo(line.x2, line.y2); }
+        ctx.stroke();
+      }
+      drawGarageWalls(layout);
       drawPlaygroundEntrance(layout.playgroundDoor);
-      ctx.strokeStyle = "#344f5c"; ctx.lineWidth = 20;
-      for (const pad of layout.pads) { ctx.beginPath(); ctx.moveTo(pad.x, pad.y + layout.padRadius - 9); ctx.lineTo(pad.x, layout.h - 100); ctx.lineTo(layout.w / 2, layout.h - 100); ctx.stroke(); }
-      ctx.strokeStyle = "#69d9e8"; ctx.lineWidth = 4;
-      for (const pad of layout.pads) { ctx.beginPath(); ctx.moveTo(pad.x, pad.y + layout.padRadius - 9); ctx.lineTo(pad.x, layout.h - 100); ctx.lineTo(layout.w / 2, layout.h - 100); ctx.stroke(); }
       for (const node of garageRouteNodes(layout)) {
         const focused = game.garage.lookAt && Math.hypot(game.garage.lookAt.x - node.x, game.garage.lookAt.y - node.y) < 4;
         ctx.save();
@@ -9295,6 +9316,8 @@
       for (const other of game.tanks) {
         if (other === tank || !other.alive) continue;
         if (tank.capturedById === other.id || other.capturedById === tank.id) continue;
+        const reach = tankCollisionReach(tank) + tankCollisionReach(other);
+        if (Math.abs(tank.x - other.x) > reach || Math.abs(tank.y - other.y) > reach) continue;
         if (electricGapAllowsOverlap(tank, other) || electricGapAllowsOverlap(other, tank)) continue;
         const otherHitboxes = tankCollisionHitboxes(other);
         if (hitboxes.some((hitbox) => otherHitboxes.some((otherHitbox) => rectsOverlap(hitbox, otherHitbox)))) return true;
@@ -9316,11 +9339,12 @@
     function resolveTankObstacleOverlap(tank) {
       for (let pass = 0; pass < 8; pass++) {
         let best = null;
+        const hitboxes = tankCollisionHitboxes(tank);
         for (const wall of game.obstacles) {
           if (!isSolidTankObstacle(wall) || wall.kind === "barricade") continue;
           const bounds = obstacleBounds(wall);
-          if (tankCollisionHitboxes(tank).some((hitbox) => battleDoorAllowsPassage(hitbox, wall))) continue;
-          if (tankCollisionHitboxes(tank).every((hitbox) => secretEntranceAllowsRect(hitbox, wall))) continue;
+          if (hitboxes.some((hitbox) => battleDoorAllowsPassage(hitbox, wall))) continue;
+          if (hitboxes.every((hitbox) => secretEntranceAllowsRect(hitbox, wall))) continue;
           const push = tankWallOverlap(tank, bounds);
           if (push && (!best || push.distance < best.distance)) best = push;
         }
@@ -9417,9 +9441,16 @@
       return electricTrackLocalHitboxes(tank).map((rect) => localRectWorldBounds(tank, rect));
     }
 
+    function tankCollisionReach(tank) {
+      return Math.max(100 * (tank.visualScale || 1), tank.r * 2, 44);
+    }
+
     function tankWallOverlap(tank, wall) {
+      const reach = tankCollisionReach(tank);
+      if (tank.x + reach <= wall.x || tank.x - reach >= wall.x + wall.w ||
+          tank.y + reach <= wall.y || tank.y - reach >= wall.y + wall.h) return null;
       const { boxes, angle } = tankWallShape(tank);
-      if (!boxes.some((box) => rectsOverlap(localRectWorldBounds({ ...tank, bodyAngle: angle }, box), wall))) return null;
+      if (!boxes.some((box) => rectsOverlap(localRectWorldBounds({ x: tank.x, y: tank.y, bodyAngle: angle }, box), wall))) return null;
       const cos = Math.cos(angle), sin = Math.sin(angle);
       const rounded = !["playground", "blueRoom", "siege"].includes(game.mode) && game.arenaMap === "classic" &&
         !["tree", "cactus", "outside"].includes(wall.kind);
@@ -11659,6 +11690,10 @@
     }
 
     function draw() {
+      const overview = game.state === "playing" && (game.mode === "blueRoom" || game.airstrikeAim || game.airstrikes.length);
+      if (overview) overviewRenderUntil = performance.now() + 650;
+      const pixelRatio = Math.min(devicePixelRatio || 1, overview || performance.now() < overviewRenderUntil ? 1 : 2);
+      if (pixelRatio !== canvasPixelRatio) resize();
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       if (game.state === "playground") {
         if (playgroundScreens.playground.classList.contains("active")) drawPlayground();
@@ -11898,14 +11933,15 @@
       ctx.scale(camera.scale, camera.scale);
       ctx.translate(-camera.x, -camera.y);
 
-      drawArenaFloor();
+      const cachedWalls = drawBattleScenery();
       drawSideRoomFloor();
       if (game.mode === "air") drawAirArena();
-      if (game.mode === "blueRoom") drawBlueRoomCore();
+      if (game.mode === "blueRoom" && !cachedWalls) drawBlueRoomCore();
       drawTrackMarks();
+      if (battleSceneryCache?.walls) ctx.drawImage(battleSceneryCache.walls, 0, 0, WORLD.w, WORLD.h);
       for (const terrain of game.terrain) drawTerrain(terrain);
       for (const hazard of game.hazards) if (canViewerSeeHazard(hazard, viewer)) drawHazard(hazard);
-      for (const wall of game.obstacles) drawObstacle(wall);
+      for (const wall of game.obstacles) if (!cachedWalls?.has(wall)) drawObstacle(wall);
       if (game.entryDoor) drawBattleDoor();
       // Capture markers sit above arena scenery so a generated block cannot hide the flag.
       if (game.capture) drawCaptureSpawns();
@@ -12079,21 +12115,57 @@
       ctx.restore();
     }
 
-    function drawArenaFloor() {
+    let battleSceneryCache = null;
+    let blueForceFieldCache = null;
+
+    function drawBattleScenery() {
+      const staticWalls = game.mode === "blueRoom" ? game.obstacles.filter((wall) => wall.kind === "blueWall")
+        : game.mode === "siege" ? game.obstacles.filter((wall) => !["landingCraft", "barricade"].includes(wall.kind)) : [];
+      const fit = Math.min(innerWidth / WORLD.w, innerHeight / WORLD.h) * Math.min(devicePixelRatio || 1, 2);
+      const scale = Math.min(2, Math.max(1, fit), Math.sqrt(4194304 / (WORLD.w * WORLD.h)));
+      const key = [game.mode, isDesertBiome(), isSavannahBiome(), isDesertShorelineLevel(), WORLD.w, WORLD.h, scale,
+        ...staticWalls.flatMap((wall) => [wall.kind, wall.x, wall.y, wall.w, wall.h, wall.angle || 0])].join(":");
+      if (battleSceneryCache?.key !== key) {
+        // Each scenery layer is capped at 16 MiB; combat objects stay live.
+        const surface = document.createElement("canvas");
+        surface.width = Math.floor(WORLD.w * scale); surface.height = Math.floor(WORLD.h * scale);
+        const background = surface.getContext("2d", { alpha: false });
+        if (!background) { battleSceneryCache = null; drawArenaFloor(); return null; }
+        background.scale(surface.width / WORLD.w, surface.height / WORLD.h);
+        drawArenaFloor(background);
+        if (game.mode === "blueRoom") {
+          drawBlueRoomCore(background);
+          for (const wall of staticWalls) drawBlueRoomWall(wall, background);
+        }
+        let walls = null;
+        if (game.mode === "siege") {
+          walls = document.createElement("canvas"); walls.width = surface.width; walls.height = surface.height;
+          const details = walls.getContext("2d");
+          details.scale(walls.width / WORLD.w, walls.height / WORLD.h);
+          for (const wall of staticWalls) drawSiegeObstacle(wall, details);
+        }
+        battleSceneryCache = { key, surface, walls, cachedWalls: new Set(staticWalls) };
+      }
+      battleSceneryCache.cachedWalls = new Set(staticWalls);
+      ctx.drawImage(battleSceneryCache.surface, 0, 0, WORLD.w, WORLD.h);
+      return battleSceneryCache.cachedWalls;
+    }
+
+    function drawArenaFloor(ctx = mainContext) {
       if (game.mode === "blueRoom") {
-        drawBlueRoomFloor();
+        drawBlueRoomFloor(ctx);
         return;
       }
       if (game.mode === "siege") {
-        drawSiegeFloor();
+        drawSiegeFloor(ctx);
         return;
       }
       if (isDesertBiome()) {
-        drawDesertFloor();
+        drawDesertFloor(ctx);
         return;
       }
       if (isSavannahBiome()) {
-        drawSavannahFloor();
+        drawSavannahFloor(ctx);
         return;
       }
       ctx.fillStyle = COLORS.floorA;
@@ -12122,7 +12194,7 @@
       return game.arenaMap === "field" || (game.mode === "single" && game.level >= 21 && game.level <= 30) || (game.mode === "team" && game.wave >= 21 && game.wave <= 30);
     }
 
-    function drawDesertFloor() {
+    function drawDesertFloor(ctx = mainContext) {
       ctx.fillStyle = "#f4e8bf";
       ctx.fillRect(0, 0, WORLD.w, WORLD.h);
       if (isDesertShorelineLevel()) {
@@ -12164,11 +12236,11 @@
       return (game.mode === "single" && game.level === 31) || (game.mode === "team" && game.wave === 31);
     }
 
-    function drawBlueRoomFloor() {
+    function drawBlueRoomFloor(ctx = mainContext) {
       ctx.fillStyle = "#243340";
       ctx.fillRect(0, 0, WORLD.w, WORLD.h);
       ctx.fillStyle = "#3c4e5b";
-      roundRect(52, 52, WORLD.w - 104, WORLD.h - 104, 18);
+      previewRoundRect(ctx, 52, 52, WORLD.w - 104, WORLD.h - 104, 18);
       ctx.fill();
       const panels = [
         [82, 86, WORLD.w - 164, 126],
@@ -12178,11 +12250,11 @@
       ];
       for (const [x, y, w, h] of panels) {
         ctx.fillStyle = "#435865";
-        roundRect(x, y, w, h, 13);
+        previewRoundRect(ctx, x, y, w, h, 13);
         ctx.fill();
         ctx.strokeStyle = "rgba(188,217,230,.13)";
         ctx.lineWidth = 3;
-        roundRect(x + 8, y + 8, w - 16, h - 16, 9);
+        previewRoundRect(ctx, x + 8, y + 8, w - 16, h - 16, 9);
         ctx.stroke();
         ctx.fillStyle = "rgba(14,25,35,.22)";
         ctx.fillRect(x + 28, y + h - 24, w - 56, 5);
@@ -12196,7 +12268,7 @@
       }
     }
 
-    function drawBlueRoomCore() {
+    function drawBlueRoomCore(ctx = mainContext) {
       const cx = WORLD.w / 2;
       const cy = WORLD.h / 2;
       ctx.save();
@@ -12258,11 +12330,17 @@
       ctx.fillStyle = "#67dfff";
       ctx.beginPath(); ctx.arc(subject.x, subject.y, 112, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = .9;
-      ctx.strokeStyle = `rgba(99,224,255,${pulse})`;
-      ctx.lineWidth = 5;
-      ctx.shadowColor = "#42d7ff";
-      ctx.shadowBlur = 23;
-      ctx.beginPath(); ctx.arc(subject.x, subject.y, 112, 0, Math.PI * 2); ctx.stroke();
+      if (!blueForceFieldCache) {
+        blueForceFieldCache = document.createElement("canvas");
+        blueForceFieldCache.width = blueForceFieldCache.height = 560;
+        const glow = blueForceFieldCache.getContext("2d");
+        glow.scale(2, 2); glow.translate(140, 140);
+        glow.strokeStyle = "#63e0ff"; glow.lineWidth = 5;
+        glow.shadowColor = "#42d7ff"; glow.shadowBlur = 23;
+        glow.beginPath(); glow.arc(0, 0, 112, 0, Math.PI * 2); glow.stroke();
+      }
+      ctx.globalAlpha *= pulse;
+      ctx.drawImage(blueForceFieldCache, subject.x - 140, subject.y - 140, 280, 280);
       ctx.restore();
     }
 
@@ -12287,7 +12365,7 @@
       ctx.restore();
     }
 
-    function drawSiegeFloor() {
+    function drawSiegeFloor(ctx = mainContext) {
       const cliffTop = 2200;
       const waterY = WORLD.h - 360;
       ctx.fillStyle = "#8c918b";
@@ -12333,39 +12411,39 @@
       ctx.fillText("MORE COMING SOON", WORLD.w / 2, 105);
     }
 
-    function drawSiegeObstacle(wall) {
+    function drawSiegeObstacle(wall, ctx = mainContext) {
       if (wall.kind === "landingCraft") {
         drawLandingCraft(wall);
         return;
       }
       if (wall.kind === "stopper") {
-        drawTankStopper(wall);
+        drawTankStopper(wall, ctx);
         return;
       }
       if (wall.kind === "wire") {
-        drawBarbedWire(wall);
+        drawBarbedWire(wall, ctx);
         return;
       }
       if (wall.kind === "cliffRamp") {
-        drawCliffRamp(wall);
+        drawCliffRamp(wall, ctx);
         return;
       }
       if (wall.kind === "cliff") {
         ctx.fillStyle = "#6c6d64";
-        roundRect(wall.x, wall.y + 10, wall.w, wall.h, 10);
+        previewRoundRect(ctx, wall.x, wall.y + 10, wall.w, wall.h, 10);
         ctx.fill();
         ctx.fillStyle = "#8d9188";
-        roundRect(wall.x, wall.y, wall.w, wall.h, 10);
+        previewRoundRect(ctx, wall.x, wall.y, wall.w, wall.h, 10);
         ctx.fill();
         ctx.fillStyle = "rgba(255,247,223,.15)";
         ctx.fillRect(wall.x + 10, wall.y + 10, Math.max(0, wall.w - 20), 9);
         return;
       }
       ctx.fillStyle = COLORS.wallEdge;
-      roundRect(wall.x, wall.y + 8, wall.w, wall.h, 8);
+      previewRoundRect(ctx, wall.x, wall.y + 8, wall.w, wall.h, 8);
       ctx.fill();
       ctx.fillStyle = COLORS.wall;
-      roundRect(wall.x, wall.y, wall.w, wall.h, 8);
+      previewRoundRect(ctx, wall.x, wall.y, wall.w, wall.h, 8);
       ctx.fill();
     }
 
@@ -12400,7 +12478,7 @@
       ctx.restore();
     }
 
-    function drawTankStopper(wall) {
+    function drawTankStopper(wall, ctx = mainContext) {
       ctx.save();
       ctx.translate(wall.x + wall.w / 2, wall.y + wall.h / 2);
       ctx.rotate(wall.angle || 0);
@@ -12420,7 +12498,7 @@
       ctx.restore();
     }
 
-    function drawBarbedWire(wall) {
+    function drawBarbedWire(wall, ctx = mainContext) {
       ctx.save();
       ctx.translate(wall.x + wall.w / 2, wall.y + wall.h / 2);
       ctx.rotate(wall.angle || 0);
@@ -12441,15 +12519,15 @@
       ctx.restore();
     }
 
-    function drawCliffRamp(wall) {
+    function drawCliffRamp(wall, ctx = mainContext) {
       ctx.save();
       // The entire climb is cliff ground now, rather than a sandy road painted over the beach.
       ctx.fillStyle = "#91958e";
-      roundRect(wall.x, wall.y, wall.w, wall.h, 10);
+      previewRoundRect(ctx, wall.x, wall.y, wall.w, wall.h, 10);
       ctx.fill();
       ctx.strokeStyle = "#626b69";
       ctx.lineWidth = 8;
-      roundRect(wall.x + 4, wall.y + 4, wall.w - 8, wall.h - 8, 7);
+      previewRoundRect(ctx, wall.x + 4, wall.y + 4, wall.w - 8, wall.h - 8, 7);
       ctx.stroke();
       ctx.strokeStyle = "rgba(48,55,59,.2)";
       ctx.lineWidth = 3;
@@ -12523,7 +12601,7 @@
         ctx.restore();
       }
     }
-    function drawSavannahFloor() {
+    function drawSavannahFloor(ctx = mainContext) {
       ctx.fillStyle = "#d9bf6f";
       ctx.fillRect(0, 0, WORLD.w, WORLD.h);
       ctx.fillStyle = "rgba(255,247,223,.12)";
@@ -12622,7 +12700,7 @@
       ctx.restore();
     }
 
-    function drawBlueRoomWall(wall) {
+    function drawBlueRoomWall(wall, ctx = mainContext) {
       ctx.save();
       ctx.fillStyle = "#1e2b38";
       ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
@@ -15162,9 +15240,14 @@
 
     function loop(now) {
       try {
-        const dt = Math.min(.033, (now - game.last) / 1000);
+        let remaining = Math.min(.1, Math.max(0, (now - game.last) / 1000));
         game.last = now;
-        update(dt);
+        // Keep wall-clock speed on slower frames without taking large physics steps.
+        while (remaining > .000001) {
+          const step = Math.min(1 / 60, remaining);
+          update(step);
+          remaining -= step;
+        }
         draw();
       } catch {
         recoverFromRuntimeProblem();
