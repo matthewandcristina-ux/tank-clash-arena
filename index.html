@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.05.3">
+  <meta name="tank-clash-build" content="2026.12.05.4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1673,7 +1673,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.3</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.4</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -6886,7 +6886,11 @@
     }
 
     function isWorldSpotClear(x, y, radius, ignoreId = null, avoidTanks = true) {
-      if (x < radius + 48 || x > WORLD.w - radius - 48 || y < radius + 48 || y > WORLD.h - radius - 48) return false;
+      const vaultTank = game.sideRoom && x >= WORLD.w - 42 ? game.tanks.find((tank) => tank.id === ignoreId) : null;
+      const annex = game.sideRoom && pointInRect(x, y, game.sideRoom.area) &&
+        (vaultTank?.optionalSecret || vaultTank?.controller === "human" || vaultTank?.capturedById);
+      const rightEdge = annex ? game.sideRoom.area.x + game.sideRoom.area.w : WORLD.w;
+      if (x < radius + 48 || x > rightEdge - radius - 48 || y < radius + 48 || y > WORLD.h - radius - 48) return false;
       for (const wall of game.obstacles) {
         if (wall.decorative || wall.kind === "stopper" || wall.kind === "wire" || wall.kind === "cliffRamp") continue;
         const bounds = obstacleBounds(wall);
@@ -7254,6 +7258,9 @@
     }
 
     function setupExpeditionFeatures(stage) {
+      game.obstacles = game.obstacles.filter((wall) => !wall.secretWall);
+      for (const wall of game.obstacles) delete wall.vaultEntrance;
+      game.tanks = game.tanks.filter((tank) => !tank.optionalSecret);
       game.sideRoom = null;
       game.desertWeather = isDesertBiome() ? { elapsed: 0, start: Math.random() < .5 ? 35 + Math.random() * 95 : 420,
         intensity: 0, forced: false } : null;
@@ -7262,24 +7269,33 @@
       const type = stage === stages.split ? "split" : stage === stages.shrink ? "shrink" : null;
       if (!type) return;
       const hall = type === "split" ? 76 : 17;
-      const area = { x: 155, y: 170, w: 1345, h: 620 };
-      game.obstacles = game.obstacles.filter((wall) => !rectsOverlap(area, wall));
-      game.terrain = game.terrain.filter((terrain) => !rectsOverlap(area, terrain));
-      game.hazards = game.hazards.filter((hazard) => !pointInRect(hazard.x, hazard.y, area));
+      const borders = game.obstacles.filter((wall) => wall.x >= WORLD.w - 60 && wall.w <= 60 && wall.h >= 500);
+      if (!borders.length) return;
+      const candidates = borders.flatMap((wall) => [.5, .35, .65].map((fraction) => clamp(wall.y + wall.h * fraction, 330, WORLD.h - 330)));
+      const approach = (y) => ({ x: WORLD.w - 220, y: y - 120, w: 178, h: 240 });
+      const centerY = candidates.find((y) => !game.obstacles.some((wall) => !borders.includes(wall) && isSolidTankObstacle(wall) && rectsOverlap(approach(y), wall))) ?? candidates[0];
+      const offsetX = WORLD.w - 232, offsetY = centerY - 480;
+      const area = { x: WORLD.w - 42, y: centerY - 310, w: 1280, h: 628 };
+      for (const wall of borders) if (centerY - hall >= wall.y && centerY + hall <= wall.y + wall.h) wall.vaultEntrance = true;
+      game.terrain = game.terrain.filter((terrain) => !rectsOverlap(approach(centerY), terrain));
+      game.hazards = game.hazards.filter((hazard) => !pointInRect(hazard.x, hazard.y, approach(centerY)));
       const walls = [
         { x: 190, y: 480 - hall - 26, w: 844, h: 26 }, { x: 190, y: 480 + hall, w: 844, h: 26 },
         { x: 1000, y: 200, w: 34, h: 480 - hall - 200 }, { x: 1000, y: 480 + hall, w: 34, h: 760 - 480 - hall },
         { x: 1000, y: 200, w: 470, h: 34 }, { x: 1000, y: 760, w: 470, h: 34 }, { x: 1436, y: 200, w: 34, h: 594 }
       ];
-      if (type === "split") walls.push({ x: 256, y: 437, w: 584, h: 86 });
-      game.obstacles.push(...walls.map((wall, i) => ({ ...wall, kind: "wall", secretWall: true, id: `vault-${i}` })));
+      if (type === "split") walls.push({ x: 190, y: 437, w: 650, h: 86 });
+      game.obstacles.push(...walls.map((wall, i) => ({ ...wall, x: wall.x + offsetX, y: wall.y + offsetY,
+        kind: "wall", secretWall: true, id: `vault-${i}` })));
       const claimKey = `vault-${type}`;
       const claimed = game.progress.secretRoomLoot?.[claimKey] || [];
-      game.sideRoom = { type, area, hall, revealed: false, claimKey, time: 0,
-        room: { x: 1034, y: 234, w: 402, h: 526 },
-        loot: Array.from({ length: 6 }, (_, i) => ({ x: 1330 + Math.cos(i * Math.PI / 3) * 68, y: 480 + Math.sin(i * Math.PI / 3) * 91, claimed: claimed.includes(i) })) };
-      for (const tank of game.tanks) if (pointInRect(tank.x, tank.y, area)) { tank.x = 110; tank.y = 835; }
-      game.tanks.push(makeTank({ id: "vault-guardian", controller: "ai", team: "enemies", x: 1168, y: 480,
+      game.sideRoom = { type, area, hall, centerY, revealed: false, claimKey, time: 0,
+        mouth: { x: WORLD.w - 42, y: centerY - hall, w: 66, h: hall * 2 },
+        corridor: { x: WORLD.w - 42, y: centerY - hall, w: 844, h: hall * 2 },
+        room: { x: 1034 + offsetX, y: 234 + offsetY, w: 402, h: 526 },
+        loot: Array.from({ length: 6 }, (_, i) => ({ x: 1330 + offsetX + Math.cos(i * Math.PI / 3) * 68,
+          y: centerY + Math.sin(i * Math.PI / 3) * 91, claimed: claimed.includes(i) })) };
+      game.tanks.push(makeTank({ id: "vault-guardian", controller: "ai", team: "enemies", x: 1168 + offsetX, y: centerY,
         color: "#8c6642", hp: 144, maxHp: 144, speed: 1, reloadTime: 2.3, bulletDamage: 12, bulletSpeed: 280,
         rocketOnly: true, rocketDamage: 32, gunStyle: "twinRocket", dualLauncher: true, optionalSecret: true }));
     }
@@ -7289,7 +7305,7 @@
       if (vault) {
         vault.time += dt;
         const players = game.tanks.filter((tank) => tank.alive && tank.controller === "human");
-        if (players.some((tank) => pointInRect(tank.x, tank.y, { x: 865, y: 480 - vault.hall, w: 170, h: vault.hall * 2 }) || pointInRect(tank.x, tank.y, vault.room))) vault.revealed = true;
+        if (players.some((tank) => tank.x > WORLD.w - 24 && pointInRect(tank.x, tank.y, vault.area))) vault.revealed = true;
         for (const [index, token] of vault.loot.entries()) {
           if (token.claimed || !vault.revealed) continue;
           const player = players.find((tank) => Math.hypot(tank.x - token.x, tank.y - token.y) < tank.r + 18);
@@ -7336,12 +7352,7 @@
     function drawSideRoom() {
       const vault = game.sideRoom;
       if (!vault || !["single", "team"].includes(game.mode)) return;
-      if (!vault.revealed) {
-        ctx.fillStyle = isDesertBiome() ? "#cda66d" : "#65836b";
-        ctx.fillRect(865, 480 - vault.hall, 135, vault.hall * 2);
-        ctx.fillRect(vault.room.x, vault.room.y, vault.room.w, vault.room.h);
-        return;
-      }
+      if (!vault.revealed) return;
       for (const token of vault.loot) {
         if (token.claimed) continue;
         ctx.save(); ctx.translate(token.x, token.y); ctx.rotate(vault.time * 1.6);
@@ -7350,6 +7361,42 @@
         ctx.fillStyle = "#fff4b1"; ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(11, -7); ctx.lineTo(11, 7); ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#e99d32"; ctx.fillRect(-19, -8, 5, 16); ctx.restore();
       }
+    }
+
+    function drawSideRoomFloor() {
+      const vault = game.sideRoom;
+      if (!vault?.revealed) return;
+      ctx.fillStyle = "#35484b";
+      ctx.fillRect(vault.area.x, vault.area.y, vault.area.w, vault.area.h);
+      for (const floor of [vault.corridor, vault.room]) {
+        ctx.fillStyle = isDesertBiome() ? "#d7c28c" : "#b3af85";
+        ctx.fillRect(floor.x, floor.y, floor.w, floor.h);
+        ctx.fillStyle = "rgba(255,247,223,.1)";
+        for (let y = floor.y + 18; y < floor.y + floor.h; y += 70) {
+          for (let x = floor.x + 12; x < floor.x + floor.w - 30; x += 90) ctx.fillRect(x, y, 32, 12);
+        }
+      }
+    }
+
+    function secretEntranceAllowsRect(rect, wall) {
+      const vault = game.sideRoom;
+      return !!vault && !!wall.vaultEntrance && rect.y >= vault.centerY - vault.hall && rect.y + rect.h <= vault.centerY + vault.hall;
+    }
+
+    function secretEntranceAllowsRay(x1, y1, x2, y2, wall) {
+      if (!wall.vaultEntrance || !game.sideRoom || x1 === x2) return false;
+      const t = (WORLD.w - 21 - x1) / (x2 - x1);
+      const y = y1 + (y2 - y1) * t;
+      return t >= 0 && t <= 1 && Math.abs(y - game.sideRoom.centerY) < game.sideRoom.hall;
+    }
+
+    function visibleWorldWidth(focus = null) {
+      const vault = game.sideRoom;
+      return vault?.revealed && (!focus || focus.x > WORLD.w - 130) ? vault.area.x + vault.area.w : WORLD.w;
+    }
+
+    function pointInBattleWorld(x, y) {
+      return pointInRect(x, y, { x: 0, y: 0, ...WORLD }) || !!game.sideRoom && pointInRect(x, y, game.sideRoom.area);
     }
 
     function drawSandstorm(camera, viewport) {
@@ -8232,6 +8279,10 @@
         break;
       }
       if (tank.electricSplitTime <= 0) {
+        if (game.sideRoom && pointInRect(tank.x, tank.y, game.sideRoom.corridor) && collidesTank(tank)) {
+          tank.electricSplitTime = .1;
+          return;
+        }
         tank.splitCooldown = 10;
         resolveTankObstacleOverlap(tank);
         tank.electricSplitVictims.clear();
@@ -8926,7 +8977,12 @@
         const inPracticeDoor = game.mode === "single" && game.entryDoor?.side === "left" &&
           Math.abs(tank.y - game.entryDoor.y) <= Math.max(20, 60 - tank.r) &&
           (tank.controller === "human" || tank.capturedById);
-        tank.x = clamp(tank.x, x + (inPracticeDoor ? 0 : edge) - left, x + bounds.w - edge + recess - right);
+        const vault = game.sideRoom;
+        const inVaultLane = vault && tank.x > WORLD.w - 130 && Math.abs(tank.y - vault.centerY) <= vault.hall;
+        const inVault = vault && tank.x >= WORLD.w - 42 && pointInRect(tank.x, tank.y, vault.area);
+        const rightEdge = (inVaultLane || inVault) && (tank.controller === "human" || tank.optionalSecret || tank.capturedById)
+          ? vault.area.x + vault.area.w : x + bounds.w;
+        tank.x = clamp(tank.x, x + (inPracticeDoor ? 0 : edge) - left, rightEdge - (inVault ? 34 : edge) + recess - right);
         tank.y = clamp(tank.y, y + edge - top, y + bounds.h - edge - bottom);
         return;
       }
@@ -9115,6 +9171,7 @@
       const hitboxes = tankCollisionHitboxes(tank);
       for (const wall of game.obstacles) {
         if (!isSolidTankObstacle(wall)) continue;
+        if (hitboxes.every((hitbox) => secretEntranceAllowsRect(hitbox, wall))) continue;
         if (wall.kind === "barricade") {
           if (tankOverlapsBarricade(tank, wall)) return true;
           continue;
@@ -9155,6 +9212,7 @@
           if (!isSolidTankObstacle(wall) || wall.kind === "barricade") continue;
           const bounds = obstacleBounds(wall);
           if (tankCollisionHitboxes(tank).some((hitbox) => battleDoorAllowsPassage(hitbox, wall))) continue;
+          if (tankCollisionHitboxes(tank).every((hitbox) => secretEntranceAllowsRect(hitbox, wall))) continue;
           const push = tankWallOverlap(tank, bounds);
           if (push && (!best || push.distance < best.distance)) best = push;
         }
@@ -9871,7 +9929,7 @@
         if (blueRoomShieldRicochet(bullet, previousX, previousY)) {
           bullet.angle = Math.atan2(bullet.vy, bullet.vx);
         }
-        if (bullet.x < 0 || bullet.y < 0 || bullet.x > WORLD.w || bullet.y > WORLD.h) bullet.life = 0;
+        if (!pointInBattleWorld(bullet.x, bullet.y)) bullet.life = 0;
         if (bullet.type === "rocket" && bullet.life <= 0) explodeRocket(bullet);
         if (!bullet.highShot && bullet.skippedWallId === null && bulletTouchesRamp(bullet, previousX, previousY)) {
           bullet.highShot = true;
@@ -9899,6 +9957,7 @@
         for (const wall of game.obstacles) {
           if (bullet.ignoreObstacles && wall.kind !== "barricade") continue;
           if (!blocksProjectiles(wall)) continue;
+          if (secretEntranceAllowsRect({ x: bullet.x - bullet.r, y: bullet.y - bullet.r, w: bullet.r * 2, h: bullet.r * 2 }, wall)) continue;
           if (wall.kind === "barricade" && sameTeam(wall.team, bullet.team)) continue;
           const bounds = projectileBounds(wall);
           const wallHit = wall.kind === "barricade"
@@ -10191,6 +10250,7 @@
       for (const wall of game.obstacles) {
         if (!blocksProjectiles(wall)) continue;
         if (wall.kind === "barricade" && sameTeam(wall.team, tank.team)) continue;
+        if (secretEntranceAllowsRay(sx, sy, ex, ey, wall)) continue;
         const hit = wall.kind === "barricade"
           ? barricadeSegmentHitPoint(sx, sy, ex, ey, wall)
           : segmentRectHitPoint(sx, sy, ex, ey, projectileBounds(wall));
@@ -10631,6 +10691,7 @@
         for (const wall of game.obstacles) {
           if (wall.decorative || wall.kind === "stopper" || wall.kind === "wire" || wall.kind === "cliffRamp") continue;
           if (wall.kind === "barricade") continue;
+          if (secretEntranceAllowsRay(x1, y1, x2, y2, wall)) continue;
           if (lineIntersectsRect(x1, y1, x2, y2, obstacleBounds(wall))) return false;
         }
       }
@@ -11313,6 +11374,9 @@
         tank.laserSegments = [];
         tank.laserTime = 0;
         if (!tank.alive) {
+          if (game.sideRoom && tank.x >= WORLD.w - 42) {
+            tank.x = WORLD.w - 125; tank.y = game.sideRoom.centerY;
+          }
           tank.electricSplitTime = 0;
           tank.electricCapturedId = null;
           tank.carriedTank = null;
@@ -11634,7 +11698,7 @@
       const scale = Math.min(width / 760, height / 560, 1.16);
       let x = focus.x - width / scale / 2;
       let y = focus.y - height / scale / 2;
-      x = clamp(x, 0, Math.max(0, WORLD.w - width / scale));
+      x = clamp(x, 0, Math.max(0, visibleWorldWidth(focus) - width / scale));
       y = clamp(y, 0, Math.max(0, WORLD.h - height / scale));
       return { x, y, scale };
     }
@@ -11660,11 +11724,12 @@
     }
 
     function makeFullMapCamera(width, height) {
-      const scale = Math.min(width / WORLD.w, height / WORLD.h) * .96;
+      const worldWidth = visibleWorldWidth();
+      const scale = Math.min(width / worldWidth, height / WORLD.h) * .96;
       const viewW = width / scale;
       const viewH = height / scale;
       return {
-        x: WORLD.w / 2 - viewW / 2,
+        x: worldWidth / 2 - viewW / 2,
         y: WORLD.h / 2 - viewH / 2,
         scale
       };
@@ -11699,7 +11764,7 @@
       const centerY = (minY + maxY) / 2;
       let x = centerX - width / scale / 2;
       let y = centerY - height / scale / 2;
-      x = clamp(x, 0, Math.max(0, WORLD.w - width / scale));
+      x = clamp(x, 0, Math.max(0, Math.max(...targets.map((target) => visibleWorldWidth(target))) - width / scale));
       y = clamp(y, 0, Math.max(0, WORLD.h - height / scale));
       return { x, y, scale };
     }
@@ -11725,6 +11790,7 @@
       ctx.translate(-camera.x, -camera.y);
 
       drawArenaFloor();
+      drawSideRoomFloor();
       if (game.mode === "air") drawAirArena();
       if (game.mode === "blueRoom") drawBlueRoomCore();
       drawTrackMarks();
@@ -12378,7 +12444,18 @@
     }
 
     function drawObstacle(wall) {
+      if (wall.vaultEntrance && game.sideRoom?.revealed) {
+        const mouth = game.sideRoom.mouth;
+        ctx.save(); ctx.beginPath();
+        ctx.rect(wall.x, wall.y, wall.w, mouth.y - wall.y);
+        ctx.rect(wall.x, mouth.y + mouth.h, wall.w, wall.y + wall.h - mouth.y - mouth.h);
+        ctx.clip();
+        drawObstacle({ ...wall, vaultEntrance: false });
+        ctx.restore();
+        return;
+      }
       if (wall.secretWall) {
+        if (!game.sideRoom?.revealed) return;
         ctx.fillStyle = "#334952"; roundRect(wall.x, wall.y + 5, wall.w, wall.h, 6); ctx.fill();
         ctx.fillStyle = "#607e88"; roundRect(wall.x, wall.y, wall.w, wall.h, 6); ctx.fill();
         return;
@@ -14755,7 +14832,7 @@
       const sx = clientX - rect.left - viewport.x;
       const sy = clientY - rect.top - viewport.y;
       return {
-        x: clamp(camera.x + sx / camera.scale, 0, WORLD.w),
+        x: clamp(camera.x + sx / camera.scale, 0, visibleWorldWidth()),
         y: clamp(camera.y + sy / camera.scale, 0, WORLD.h)
       };
     }
