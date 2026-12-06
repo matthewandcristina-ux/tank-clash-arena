@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.05.5">
+  <meta name="tank-clash-build" content="2026.12.05.6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1673,7 +1673,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.5</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.6</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -6344,7 +6344,7 @@
       if (type === "paint") return level > 0 ? null : 500;
       if (type === "repairDrone") return [500, 1000, 1500][level] ?? null;
       if (type === "reload") return [25, 45, 75][level] ?? null;
-      if (type === "speed") return [30, 55, 85, 125][level] ?? null;
+      if (type === "speed") return [30, 55, 85, 125, 1000][level] ?? null;
       if (type === "bulletSpeed") return [20, 35, 55][level] ?? null;
       if (type === "armor") return [35, 50, 70, 90, 115, 145, 180][level] ?? null;
       return [20, 40, 70][level] ?? null;
@@ -6374,7 +6374,7 @@
       armorUpgradeText.textContent = `Level ${game.upgrades.armor}/7 - +${game.upgrades.armor} hull hit${game.upgrades.armor === 1 ? "" : "s"}, with extra armor plates.`;
       rocketUpgradeText.textContent = game.upgrades.rocket ? "Equipped - Adds a slow side rocket launcher." : "Locked - Adds a slow-loading side rocket.";
       reloadUpgradeText.textContent = `Level ${game.upgrades.reload}/3 - Cannon and rocket reload times ${game.upgrades.reload * 12}% shorter.`;
-      speedUpgradeText.textContent = `Level ${game.upgrades.speed}/4 - Tank speed +${game.upgrades.speed * 20}.`;
+      speedUpgradeText.textContent = `Level ${game.upgrades.speed}/5 - Tank speed +${game.upgrades.speed * 20}.`;
       bulletSpeedUpgradeText.textContent = `Level ${game.upgrades.bulletSpeed}/3 - Shell speed +${game.upgrades.bulletSpeed * 55}.`;
       airstrikeUpgradeText.textContent = game.upgrades.airstrike ? "Equipped - One huge missile strike per battle." : "Locked - Once per battle map missile.";
       bombDropperUpgradeText.textContent = game.upgrades.bombDropper ? "Equipped - Drop a rear bomb during battle." : "Locked - Drop bombs behind your tank.";
@@ -9070,17 +9070,25 @@
 
     function addTrackMark(tank) {
       if (tank.tankStyle === "hover" || tank.tankStyle === "float") return;
-      const side = tank.tankStyle === "wheels" ? 17 : tank.tankStyle === "heavy" ? 25 : 20;
-      for (const offset of [-side, side]) {
-        const angle = tank.bodyAngle + Math.PI / 2;
+      const scale = tank.visualScale || 1;
+      const wheels = tank.tankStyle === "wheels";
+      const heavy = tank.controller !== "human" && (tank.tankStyle === "heavy" || tank.bodyStyle === "heavy");
+      const tracks = electricSplitActive(tank) ? electricTrackLocalHitboxes(tank) : [-1, 1].map((side) => ({
+        x: (heavy ? -39 : -32) * scale,
+        y: (side * (wheels ? 17 : heavy ? 25 : 21) - 9) * scale,
+        w: 64 * scale, h: 18 * scale
+      }));
+      const cos = Math.cos(tank.bodyAngle), sin = Math.sin(tank.bodyAngle);
+      for (const track of tracks) {
+        const x = track.x + track.w / 2, y = track.y + track.h / 2;
         game.trackMarks.push({
-          x: tank.x + Math.cos(angle) * offset,
-          y: tank.y + Math.sin(angle) * offset,
+          x: tank.x + x * cos - y * sin,
+          y: tank.y + x * sin + y * cos,
           angle: tank.bodyAngle,
           life: 1.35,
           total: 1.35,
-          color: tank.tankStyle === "wheels" ? "rgba(30, 38, 52, .18)" : "rgba(30, 38, 52, .24)",
-          wheels: tank.tankStyle === "wheels"
+          color: wheels ? "rgba(30, 38, 52, .18)" : "rgba(30, 38, 52, .24)",
+          wheels, scale, width: 26 * scale, height: track.h
         });
       }
       if (game.trackMarks.length > 260) game.trackMarks.splice(0, game.trackMarks.length - 260);
@@ -13022,10 +13030,10 @@
         ctx.fillStyle = mark.color;
         if (mark.wheels) {
           ctx.beginPath();
-          ctx.ellipse(0, 0, 8, 4, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, 8 * mark.scale, 4 * mark.scale, 0, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          roundRect(-13, -3, 26, 6, 3);
+          roundRect(-mark.width / 2, -mark.height / 2, mark.width, mark.height, 3 * mark.scale);
           ctx.fill();
         }
         ctx.restore();
