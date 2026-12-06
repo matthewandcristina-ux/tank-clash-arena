@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.06.3">
+  <meta name="tank-clash-build" content="2026.12.06.4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1603,6 +1603,40 @@
 
     #settingsMenu { background: rgba(20, 33, 61, .56); }
     #settingsMenu .menuPanel { width: min(94vw, 820px); }
+    .settingsControls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 18px;
+      margin-top: 12px;
+    }
+    .settingsSwitch, .settingsRefresh {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: #263d50;
+      cursor: pointer;
+    }
+    .settingsSwitch { gap: 8px; font: inherit; font-size: .9rem; font-weight: 900; }
+    .settingsSwitch::after {
+      content: "";
+      width: 44px;
+      height: 25px;
+      border: 2px solid #465866;
+      border-radius: 16px;
+      background: radial-gradient(circle at 11px 50%, white 0 7px, transparent 8px) #687782;
+    }
+    .settingsSwitch[aria-checked="true"]::after {
+      background: radial-gradient(circle at calc(100% - 11px) 50%, white 0 7px, transparent 8px) #246b65;
+    }
+    .settingsRefresh { width: 44px; color: #56636b; }
+    .settingsRefresh svg { width: 28px; height: 28px; }
+    .settingsRefresh:disabled { opacity: .48; cursor: default; }
     #settingsMenu .accountGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
     #roundStatus {
@@ -1678,10 +1712,14 @@
   <div id="settingsMenu" class="screen">
     <section class="menuPanel">
       <h1 class="brand">Settings</h1>
-      <button id="soundToggle" class="smallButton" type="button">Sound On</button>
-      <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
-      <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.3</p>
+      <div class="settingsControls">
+        <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
+        <button id="soundToggle" class="settingsSwitch" type="button" role="switch" aria-checked="true">Sound</button>
+        <button id="checkUpdates" class="settingsRefresh" type="button" title="Check for Updates" aria-label="Check for Updates">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
+        </button>
+      </div>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.4</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2385,7 +2423,7 @@
       if (screen === "garage" || screen === "settings") renderGarage();
       if (screen === "settings") {
         renderAccounts();
-        soundToggle.textContent = game.soundEnabled ? "Sound On" : "Sound Off";
+        soundToggle.setAttribute("aria-checked", String(game.soundEnabled));
       }
       if (screen === "main") {
         renderAccounts();
@@ -2629,7 +2667,7 @@
       game.soundEnabled = !game.soundEnabled;
       try { localStorage.setItem("tank-clash-sound-v1", game.soundEnabled ? "on" : "off"); }
       catch {}
-      soundToggle.textContent = game.soundEnabled ? "Sound On" : "Sound Off";
+      soundToggle.setAttribute("aria-checked", String(game.soundEnabled));
       if (game.soundEnabled) getAudioContext();
       updateMusic();
       updateSandstormAudio();
@@ -5004,7 +5042,7 @@
       if (action === "restart") enterPlaygroundLevel(game.playground.index);
       if (action === "sound") {
         soundToggle.click();
-        playgroundUi.Sound.textContent = soundToggle.textContent;
+        playgroundUi.Sound.textContent = game.soundEnabled ? "Sound On" : "Sound Off";
       }
       if (action === "exit") {
         playgroundUi.ExitCode.value = "";
