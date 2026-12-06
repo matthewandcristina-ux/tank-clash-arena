@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.05.8">
+  <meta name="tank-clash-build" content="2026.12.05.9">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -565,6 +565,12 @@
       background: rgba(46, 196, 182, .2);
     }
 
+    .accountRow { touch-action: pan-y; user-select: none; }
+    .accountRow input { user-select: text; }
+    .accountRow.goldenSender { border-color: #a87910; background: #ffe6a2; }
+    .accountRow.goldenSender > button { background: #d3a32e; color: #14213d; box-shadow: 0 5px 0 #98701c; }
+    .accountRow.goldenReceiving { outline: 3px solid #d3a32e; outline-offset: -5px; }
+
     .accountRow input {
       min-width: 0;
       min-height: 32px;
@@ -931,32 +937,11 @@
       animation: collectGolden 1.05s ease-in forwards;
     }
 
-    .goldenCollect::before {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 9px;
-      width: 80px;
-      height: 20px;
-      border: 2px solid rgba(20, 33, 61, .82);
-      border-right: 0;
-      border-radius: 13px 2px 2px 13px;
-      background:
-        linear-gradient(90deg, #ff9f1c 0 14%, transparent 14%),
-        linear-gradient(180deg, #26364f, #14213d);
-    }
-
-    .goldenCollect::after {
-      content: "";
-      position: absolute;
-      right: 8px;
-      top: 8px;
-      width: 30px;
+    .goldenTransferBullet {
+      position: fixed;
+      width: 62px;
       height: 22px;
-      border: 2px solid rgba(20, 33, 61, .82);
-      border-left: 0;
-      clip-path: polygon(0 0, 100% 50%, 0 100%);
-      background: #fff0a8;
+      pointer-events: none;
     }
 
     @keyframes collectGolden {
@@ -1673,7 +1658,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.8</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.9</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2331,6 +2316,7 @@
     resize();
 
     function showScreen(screen) {
+      stopGoldenTransfer(true);
       const returningFromTankRoom = screen === "garage" && tankBayMenu.classList.contains("active");
       const returningFromUpgradeRoom = screen === "garage" && upgradeMenu.classList.contains("active");
       const returningFromArenaMenu = screen === "garage" && mainMenu.classList.contains("active");
@@ -3442,12 +3428,122 @@
       strip.addEventListener("pointercancel", () => pointerId = null);
     });
 
+    const goldenTransfer = { sourceId: null, pending: null, timer: null, tap: null, suppressClickUntil: 0, suppressAccountId: null };
+
+    function stopGoldenTransfer(resetSource = false) {
+      if (goldenTransfer.timer !== null) clearTimeout(goldenTransfer.timer);
+      goldenTransfer.timer = null;
+      if (goldenTransfer.pending?.started) {
+        goldenTransfer.suppressClickUntil = performance.now() + 650;
+        goldenTransfer.suppressAccountId = goldenTransfer.pending.targetId;
+      }
+      goldenTransfer.pending = null;
+      if (resetSource) {
+        goldenTransfer.sourceId = null;
+        if (goldenTransfer.tap) clearTimeout(goldenTransfer.tap.timer);
+        goldenTransfer.tap = null;
+        rewardLayer.querySelectorAll(".goldenTransferBullet").forEach((bullet) => bullet.remove());
+      }
+      updateAccountSelectionVisuals();
+    }
+
+    function toggleGoldenSender(id) {
+      stopGoldenTransfer();
+      goldenTransfer.sourceId = goldenTransfer.sourceId === id ? null : id;
+      updateAccountSelectionVisuals();
+    }
+
+    function animateGoldenTransfer(sourceId, targetId) {
+      const source = accountGrid.querySelector(`.accountRow[data-account="${sourceId}"]`)?.getBoundingClientRect();
+      const target = accountGrid.querySelector(`.accountRow[data-account="${targetId}"]`)?.getBoundingClientRect();
+      if (!source || !target) return;
+      const from = { x: source.x + source.width / 2, y: source.y + source.height / 2 };
+      const to = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+      const angle = Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI;
+      const bullet = goldenBulletCanvas("goldenTransferBullet");
+      rewardLayer.appendChild(bullet);
+      bullet.animate([
+        { left: `${from.x}px`, top: `${from.y}px`, transform: `translate(-50%, -50%) rotate(${angle}deg)`, opacity: 1 },
+        { left: `${to.x}px`, top: `${to.y}px`, transform: `translate(-50%, -50%) rotate(${angle}deg)`, opacity: .35 }
+      ], { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 120 : 450, easing: "ease-in-out", fill: "forwards" })
+        .finished.then(() => bullet.remove(), () => bullet.remove());
+    }
+
+    function sendNextGoldenBullet() {
+      const pending = goldenTransfer.pending;
+      const source = game.accounts.find((account) => account.id === goldenTransfer.sourceId);
+      const target = game.accounts.find((account) => account.id === pending?.targetId);
+      if (!pending || !source || !target || source === target || document.hidden ||
+          !settingsMenu.classList.contains("active") || !Number.isSafeInteger(source.goldenBullets) || source.goldenBullets < 1 ||
+          !Number.isSafeInteger(target.goldenBullets) || target.goldenBullets >= Number.MAX_SAFE_INTEGER) {
+        stopGoldenTransfer();
+        return;
+      }
+      source.goldenBullets -= 1;
+      target.goldenBullets += 1;
+      saveAccounts();
+      updateAccountSelectionVisuals();
+      renderGarage();
+      animateGoldenTransfer(source.id, target.id);
+      goldenTransfer.timer = setTimeout(sendNextGoldenBullet, 360);
+    }
+
+    document.body.addEventListener("pointerdown", (e) => {
+      const row = e.target.closest(".accountRow");
+      if (!row || e.target.closest("input") || e.button !== 0 || e.isPrimary === false || goldenTransfer.sourceId === null) return;
+      const targetId = Number(row.dataset.account);
+      if (targetId === goldenTransfer.sourceId) return;
+      stopGoldenTransfer();
+      const pending = { pointerId: e.pointerId, targetId, x: e.clientX, y: e.clientY, started: false };
+      goldenTransfer.pending = pending;
+      row.setPointerCapture(e.pointerId);
+      goldenTransfer.timer = setTimeout(() => {
+        if (goldenTransfer.pending !== pending) return;
+        pending.started = true;
+        sendNextGoldenBullet();
+      }, 450);
+    });
+    document.body.addEventListener("pointermove", (e) => {
+      const pending = goldenTransfer.pending;
+      if (pending?.pointerId === e.pointerId && Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 12) stopGoldenTransfer();
+    });
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      document.body.addEventListener(event, (e) => {
+        if (goldenTransfer.pending?.pointerId === e.pointerId) stopGoldenTransfer();
+      });
+    }
+    document.body.addEventListener("contextmenu", (e) => {
+      if (goldenTransfer.sourceId !== null && e.target.closest(".accountRow") && !e.target.closest("input")) e.preventDefault();
+    });
+    addEventListener("blur", () => stopGoldenTransfer());
+    addEventListener("visibilitychange", () => { if (document.hidden) stopGoldenTransfer(); });
+    addEventListener("scroll", () => { if (goldenTransfer.pending) stopGoldenTransfer(); }, true);
+
     document.body.addEventListener("click", (e) => {
       if (e.target.closest("input")) return;
       const accountTarget = e.target.closest("[data-account]");
       const accountId = accountTarget?.dataset.account;
       if (accountId === undefined) return;
-      toggleAccountSelection(Number(accountId));
+      const id = Number(accountId);
+      if (id === goldenTransfer.suppressAccountId && performance.now() < goldenTransfer.suppressClickUntil) {
+        goldenTransfer.suppressClickUntil = 0;
+        e.preventDefault(); return;
+      }
+      if (e.detail === 0) { toggleAccountSelection(id); return; }
+      const tap = goldenTransfer.tap;
+      if (tap) {
+        clearTimeout(tap.timer);
+        goldenTransfer.tap = null;
+        if (tap.id === id && performance.now() - tap.time <= 350) { toggleGoldenSender(id); return; }
+        toggleAccountSelection(tap.id);
+      }
+      const next = { id, time: performance.now(), timer: null };
+      next.timer = setTimeout(() => {
+        if (goldenTransfer.tap !== next) return;
+        goldenTransfer.tap = null;
+        toggleAccountSelection(id);
+      }, 350);
+      goldenTransfer.tap = next;
     });
 
     document.body.addEventListener("click", (e) => {
@@ -5775,12 +5871,14 @@
     }
 
     function renderAccounts() {
+      stopGoldenTransfer();
       accountGrid.innerHTML = "";
       game.accounts.forEach((account) => {
         const selected = game.selectedAccountIds.includes(account.id);
         const row = document.createElement("div");
         row.className = `accountRow${selected ? " selected" : ""}`;
         row.dataset.account = account.id;
+        row.title = "Double-tap to choose a Golden Bullet sender; hold another account to send";
         row.innerHTML = `
           <input maxlength="16" value="${escapeHtml(account.name)}" aria-label="Player ${account.id + 1} name">
           <div class="accountMeta">${account.steelBucks} Steel Bucks - ${account.goldenBullets} Golden Bullets - ${escapeHtml(selectedTankClass(account).name)} - Level ${savedStageFor("single", [account])} - ${selected ? "Selected" : "Not selected"}</div>
@@ -5795,6 +5893,7 @@
         });
         accountGrid.appendChild(row);
       });
+      updateAccountSelectionVisuals();
     }
 
     function toggleAccountSelection(id) {
@@ -5815,7 +5914,6 @@
       syncShopAccount();
       updateSiegeButton();
       updateAccountSelectionVisuals();
-      requestAnimationFrame(renderAccounts);
       renderMultiplayerMenu();
       renderGarage();
     }
@@ -5826,10 +5924,12 @@
         if (!account) return;
         const selected = game.selectedAccountIds.includes(account.id);
         row.classList.toggle("selected", selected);
+        row.classList.toggle("goldenSender", goldenTransfer.sourceId === account.id);
+        row.classList.toggle("goldenReceiving", !!goldenTransfer.pending?.started && goldenTransfer.pending.targetId === account.id);
         const meta = row.querySelector(".accountMeta");
         const button = row.querySelector("button");
         if (meta) meta.textContent = `${account.steelBucks} Steel Bucks - ${account.goldenBullets} Golden Bullets - ${selectedTankClass(account).name} - Level ${savedStageFor("single", [account])} - ${selected ? "Selected" : "Not selected"}`;
-        if (button) button.textContent = selected ? "Unselect" : "Select";
+        if (button) button.textContent = goldenTransfer.sourceId === account.id ? "Sender" : selected ? "Unselect" : "Select";
       });
     }
 
@@ -7359,10 +7459,7 @@
       for (const token of vault.loot) {
         if (token.claimed) continue;
         ctx.save(); ctx.translate(token.x, token.y); ctx.rotate(vault.time * 1.6);
-        ctx.fillStyle = "#8c6232"; roundRect(-17, -9, 36, 18, 5); ctx.fill();
-        ctx.fillStyle = "#ffcf64"; roundRect(-15, -7, 30, 14, 4); ctx.fill();
-        ctx.fillStyle = "#fff4b1"; ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(11, -7); ctx.lineTo(11, 7); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#e99d32"; ctx.fillRect(-19, -8, 5, 16); ctx.restore();
+        ctx.scale(1.5, 1.5); drawGoldenBullet(ctx); ctx.restore();
       }
     }
 
@@ -11129,8 +11226,7 @@
 
     function animateGoldenCollection(count) {
       for (let i = 0; i < count; i++) {
-        const bullet = document.createElement("div");
-        bullet.className = "goldenCollect";
+        const bullet = goldenBulletCanvas("goldenCollect");
         bullet.style.animationDelay = `${i * .16}s`;
         rewardLayer.appendChild(bullet);
         bullet.addEventListener("animationend", () => bullet.remove(), { once: true });
@@ -14470,6 +14566,28 @@
       ctx.restore();
     }
 
+    function drawGoldenBullet(pctx) {
+      pctx.save();
+      pctx.fillStyle = "#ff9f1c";
+      pctx.beginPath(); pctx.moveTo(-10, 0); pctx.lineTo(-17, -4);
+      pctx.lineTo(-14, 0); pctx.lineTo(-17, 4); pctx.closePath(); pctx.fill();
+      pctx.fillStyle = "#ffd166";
+      pctx.beginPath(); pctx.moveTo(-10, -4); pctx.lineTo(5, -4); pctx.lineTo(13, 0);
+      pctx.lineTo(5, 4); pctx.lineTo(-10, 4); pctx.closePath(); pctx.fill();
+      pctx.fillStyle = "rgba(255,255,255,.38)"; pctx.fillRect(-7, -3, 9, 2);
+      pctx.strokeStyle = "rgba(20,33,61,.8)"; pctx.lineWidth = 2; pctx.stroke();
+      pctx.restore();
+    }
+
+    function goldenBulletCanvas(className) {
+      const bullet = document.createElement("canvas");
+      bullet.className = className; bullet.width = 124; bullet.height = 44;
+      bullet.setAttribute("aria-hidden", "true");
+      const pctx = bullet.getContext("2d");
+      pctx.translate(68, 22); pctx.scale(3.5, 3.5); drawGoldenBullet(pctx);
+      return bullet;
+    }
+
     function drawBullet(bullet) {
       ctx.save();
       ctx.translate(bullet.x, bullet.y);
@@ -14512,35 +14630,7 @@
         ctx.fill();
       } else {
         if (bullet.golden) {
-          ctx.fillStyle = "#ff9f1c";
-          ctx.beginPath();
-          ctx.moveTo(-10, 0);
-          ctx.lineTo(-17, -4);
-          ctx.lineTo(-14, 0);
-          ctx.lineTo(-17, 4);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = "#ffd166";
-          ctx.beginPath();
-          ctx.moveTo(-10, -4);
-          ctx.lineTo(5, -4);
-          ctx.lineTo(13, 0);
-          ctx.lineTo(5, 4);
-          ctx.lineTo(-10, 4);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = "rgba(255,255,255,.38)";
-          ctx.fillRect(-7, -3, 9, 2);
-          ctx.strokeStyle = "rgba(20,33,61,.8)";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(-10, -4);
-          ctx.lineTo(5, -4);
-          ctx.lineTo(13, 0);
-          ctx.lineTo(5, 4);
-          ctx.lineTo(-10, 4);
-          ctx.closePath();
-          ctx.stroke();
+          drawGoldenBullet(ctx);
         } else if (bullet.color) {
           ctx.fillStyle = "#fff7df";
           roundRect(-7, -4, 14, 8, 4);
