@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
+  <!-- Increment this label for each published release. -->
+  <meta name="tank-clash-build" content="2026.12.05.2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -268,10 +270,6 @@
     .mysteryBody::before { content: ""; position: absolute; inset: 13px -12px; border: 4px solid #203f4e; border-radius: 5px; background: repeating-linear-gradient(90deg, #8aeafa 0 5px, #345768 5px 14px); }
     .mysteryBody::after { content: ""; position: absolute; left: 21px; top: 16px; width: 26px; height: 26px; border: 4px solid #194754; border-radius: 50%; background: #8aeafa; }
     .shrinkButton { width: 76px; height: 38px; border: 3px solid #224258; border-radius: 8px; background: #236fa8; color: #fff; font-size: .65rem; font-weight: 900; pointer-events: auto; }
-    #touchLayer.singleControls .controlZone.p1 .shrinkButton { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 350px); }
-    @media (max-height: 540px) and (orientation: landscape) {
-      #touchLayer.singleControls .controlZone.p1 .shrinkButton { right: calc(max(18px, env(safe-area-inset-right)) + 88px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 76px); }
-    }
 
     @keyframes mysteryZap { 50% { transform: scaleY(.72) translateY(3px); opacity: .7; } }
 
@@ -1047,7 +1045,7 @@
       bottom: max(18px, env(safe-area-inset-bottom));
     }
 
-    #touchLayer.singleControls .controlZone.p1 .phaseButton {
+    #touchLayer.singleControls .controlZone.p1 .powerControls {
       position: fixed;
       right: calc(max(18px, env(safe-area-inset-right)) + 88px);
       bottom: max(18px, env(safe-area-inset-bottom));
@@ -1643,6 +1641,11 @@
       .airScores { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: min(175px, 54vw); }
       .airBack { min-height: 45px; padding: 8px 11px; }
     }
+    .powerControls { display: flex; width: 76px; height: 76px; grid-column: 1; grid-row: 5; gap: 0; pointer-events: auto; }
+    #touchLayer .controlZone .powerControls > button { position: static; flex: 1; width: 76px; height: 76px; min-width: 0; margin: 0; padding: 0; font-size: .6rem; }
+    #touchLayer .controlZone .powerControls.paired > button { flex: 0 0 50%; width: 50%; writing-mode: vertical-rl; text-orientation: mixed; font-size: .7rem; }
+    #touchLayer .powerControls.paired .phaseButton { border-radius: 8px 0 0 8px; }
+    #touchLayer .powerControls.paired .shrinkButton { border-left-width: 0; border-radius: 0 8px 8px 0; }
   </style>
 </head>
 <body>
@@ -1669,6 +1672,8 @@
       <h1 class="brand">Settings</h1>
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
+      <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.2</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2480,6 +2485,7 @@
       game.garage.lookAt = null;
       game.garage.camera = null;
       game.garage.returnDoor = null;
+      game.garage.doorTransit = null;
     }
 
     function enterGarageRoom(kind) {
@@ -2765,6 +2771,10 @@
       let move = Math.hypot(keyboard.move.x, keyboard.move.y) > .05 ? keyboard.move : input[0].move;
       const tank = syncGarageTank(account, slot);
       updateAirstrikeButtons();
+      if (game.garage.doorTransit) {
+        updateGarageDoorTransit(tank, layout, dt);
+        return;
+      }
       if (broken) {
         if (Math.hypot(move.x, move.y) < .05) {
           const pad = layout.pads[account.activeTankSlot];
@@ -2791,7 +2801,16 @@
       const y = broken ? game.garage.y : tank.y;
       if (!broken && updatePlaygroundEntrance(tank, layout, move, dt)) return;
       const topDoor = garageTopDoorAt(layout, x, y, broken ? 0 : tank.r + 14);
-      if (topDoor && !broken) return enterGarageTopDoor(topDoor.kind);
+      if (topDoor && !broken) {
+        if (topDoor.kind === "arena") {
+          game.garage.doorTransit = { direction: "in", time: 0, startRatio: tank.x / layout.w,
+            startY: tank.y, startAngle: tank.bodyAngle, accountId: account.id };
+          input[0].move = { x: 0, y: 0 }; input[0].firing = false;
+          tank.laserTime = 0; tank.laserSegments = [];
+          return;
+        }
+        return enterGarageTopDoor(topDoor.kind);
+      }
       const sideDoorReach = 78 + (broken ? 28 : tank.r + 14);
       if (x < sideDoorReach && y > layout.tankDoor.y - 12 && y < layout.tankDoor.y + layout.tankDoor.h + 12) return enterGarageRoom("tank");
       if (x < sideDoorReach && y > layout.upgradeDoor.y - 12 && y < layout.upgradeDoor.y + layout.upgradeDoor.h + 12) return enterGarageRoom("upgrade");
@@ -2803,6 +2822,27 @@
         }
         if (Math.hypot(x - pad.x, y - pad.y) < Math.max(68, layout.padRadius * .72) && game.garage.selectedPad !== index) selectGaragePad(index);
       }
+    }
+
+    function updateGarageDoorTransit(tank, layout, dt) {
+      const transit = game.garage.doorTransit;
+      if (transit.accountId !== tank.accountId) { game.garage.doorTransit = null; return; }
+      transit.time = Math.min(.85, transit.time + dt);
+      const progress = transit.time / .85, ease = progress * progress * (3 - 2 * progress);
+      const entering = transit.direction === "in", door = layout.arenaDoor;
+      const endY = entering ? -32 : door.h + 62;
+      tank.x = transit.startRatio * layout.w * (1 - ease) + (door.x + door.w / 2) * ease;
+      tank.y = transit.startY + (endY - transit.startY) * ease;
+      tank.bodyAngle = lerpAngle(transit.startAngle, entering ? -Math.PI / 2 : Math.PI / 2, ease);
+      tank.turretAngle = tank.bodyAngle;
+      tank.trackOffset = (tank.trackOffset + dt * 26) % 16;
+      Object.assign(game.garage, { x: tank.x, y: tank.y, angle: tank.bodyAngle });
+      if (tank.carriedTank?.alive) syncCapturedElectricTank(tank, tank.carriedTank);
+      if (progress < 1 || transit.promptShown) return;
+      if (entering) {
+        transit.promptShown = true;
+        requestStartGame("single");
+      } else game.garage.doorTransit = null;
     }
 
     function garageTank(account, slot, x, y, angle, broken = false) {
@@ -3052,8 +3092,11 @@
       }
       const activeSlot = accountTankSlot(account), broken = game.garage.returnFromBattle && !tankSlotAvailable(activeSlot);
       if (tankSlotAvailable(activeSlot) || game.garage.returnFromBattle) {
+        ctx.save();
+        if (game.garage.doorTransit) { ctx.beginPath(); ctx.rect(0, 45, layout.w, layout.h); ctx.clip(); }
         if (broken) drawBrokenExitTank(game.garage.x, game.garage.y, game.garage.angle);
         else drawTank(syncGarageTank(account, activeSlot));
+        ctx.restore();
       }
       for (const bullet of game.garage.bullets) drawBullet(bullet);
       drawTankLasers(game.garage.tank ? [game.garage.tank] : []);
@@ -6465,8 +6508,9 @@
         showScreen("main");
         return;
       }
-      const startingPlayers = isSoloMode(mode) ? [selectedAccounts()[0]] : selectedAccounts();
+      const startingPlayers = isSoloMode(mode) ? [mode === "siege" ? garageAccount() : selectedAccounts()[0]] : selectedAccounts();
       if (!ensureTankSlotsReady(startingPlayers, mode)) return;
+      game.garage.doorTransit = null;
       game.mode = mode;
       const blueRoomAccount = mode === "blueRoom" ? startingPlayers[0] : null;
       const blueRoomProgress = blueRoomAccount ? refreshBlueRoomTraining(blueRoomAccount) : null;
@@ -6489,7 +6533,7 @@
         playerDamage: 0,
         aiDamage: 0
       } : null;
-      game.activePlayers = isSoloMode(mode) ? [selectedAccounts()[0]] : selectedAccounts();
+      game.activePlayers = startingPlayers;
       const stage = mode === "siege" ? 1 : level ?? (mode === "versus" || mode === "versusTeams" || mode === "capturePvp" || mode === "captureBots" ? 1 : savedStageFor(mode, game.activePlayers));
       game.level = isSoloMode(mode) ? stage : 1;
       game.wave = mode === "team" ? stage : 1;
@@ -6539,6 +6583,7 @@
       }
       // The battle entrance belongs in the left edge wall, not as a floating object in the arena.
       game.entryDoor = game.tanks[0] ? { x: 76, y: clamp(game.tanks[0].y, 150, WORLD.h - 150), side: "left" } : null;
+      if (mode === "siege") game.entryDoor = { x: WORLD.w / 2, y: game.siege.craftY + game.siege.craftH - 67, side: "landing" };
 
       if (mode === "versus") {
         game.tanks.forEach((tank, index) => tank.team = "p" + (index + 1));
@@ -8143,7 +8188,15 @@
         button.classList.toggle("hidden", !tank?.alive || !tank.shrinkBody);
         button.textContent = tank?.shrinkTime > 0 ? `${Math.ceil(tank.shrinkTime)}s` : tank?.shrinkCooldown > 0 ? `${Math.ceil(tank.shrinkCooldown)}s` : "Shrink";
         button.disabled = !!tank && (tank.shrinkTime > 0 || tank.shrinkCooldown > 0);
+        updatePowerControlLayout(zone, tank);
       });
+    }
+
+    function updatePowerControlLayout(zone, tank) {
+      const controls = zone.querySelector(".powerControls");
+      if (!controls) return;
+      controls.classList.toggle("hidden", !tank?.alive || !(tank.electricTracks || tank.shrinkBody));
+      controls.classList.toggle("paired", !!tank?.alive && tank.electricTracks && tank.shrinkBody);
     }
 
     function updateElectricSplit(tank, dt, tanks = game.tanks) {
@@ -8446,6 +8499,7 @@
     }
 
     function updateHumanTank(tank, dt) {
+      if (game.roundExit?.doorTransit?.id === tank.id) { tank.vx = 0; tank.vy = 0; return; }
       const pad = input[tank.playerIndex];
       const keyboard = keyboardControl(tank.playerIndex);
       const move = Math.hypot(keyboard.move.x, keyboard.move.y) > 0 ? keyboard.move : pad.move;
@@ -11055,44 +11109,64 @@
       playNoiseBurst(.28, .055, 1750, .05, "bandpass");
     }
 
-    function scheduleMusicPad(audio, output, frequency, start, duration, volume) {
-      const oscillator = audio.createOscillator(), filter = audio.createBiquadFilter(), gain = audio.createGain();
-      oscillator.type = "triangle"; oscillator.frequency.value = frequency;
-      filter.type = "lowpass"; filter.frequency.value = 1050; filter.Q.value = .4;
-      gain.gain.setValueAtTime(.0001, start);
-      gain.gain.exponentialRampToValueAtTime(volume, start + .12);
-      gain.gain.setValueAtTime(volume * .8, start + duration * .55);
-      gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
-      oscillator.connect(filter); filter.connect(gain); gain.connect(output);
-      oscillator.onended = () => { oscillator.disconnect(); filter.disconnect(); gain.disconnect(); };
-      oscillator.start(start); oscillator.stop(start + duration + .03);
+    const marchWaves = new WeakMap();
+
+    function scheduleMarchBrass(audio, output, frequency, start, duration, volume) {
+      if (!marchWaves.has(audio)) {
+        const harmonics = new Float32Array([0, 1, .72, .48, .34, .24, .17, .12, .08, .05]);
+        marchWaves.set(audio, audio.createPeriodicWave(new Float32Array(harmonics.length), harmonics));
+      }
+      for (const detune of [-4, 4]) {
+        const oscillator = audio.createOscillator(), filter = audio.createBiquadFilter(), gain = audio.createGain();
+        oscillator.setPeriodicWave(marchWaves.get(audio));
+        oscillator.frequency.value = frequency; oscillator.detune.value = detune;
+        filter.type = "lowpass"; filter.Q.value = .5;
+        filter.frequency.setValueAtTime(720, start);
+        filter.frequency.exponentialRampToValueAtTime(1950, start + .075);
+        filter.frequency.exponentialRampToValueAtTime(1050, start + duration);
+        gain.gain.setValueAtTime(.0001, start);
+        gain.gain.exponentialRampToValueAtTime(volume * .5, start + .035);
+        gain.gain.setValueAtTime(volume * .42, start + duration * .68);
+        gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+        oscillator.connect(filter); filter.connect(gain); gain.connect(output);
+        oscillator.onended = () => { oscillator.disconnect(); filter.disconnect(); gain.disconnect(); };
+        oscillator.start(start); oscillator.stop(start + duration + .03);
+      }
     }
 
-    function musicStepDuration() { return 60 / 110 / 2; }
+    function musicStepDuration() { return 60 / 118 / 2; }
 
     function scheduleMusicStep(audio, output, step, start, noise) {
-      // A warm tactical theme: low strings, a sparse motif, and rounded percussion without ticking hats.
-      const bar = Math.floor(step / 8) % 16, beat = step % 8;
-      const chords = [[38, 50, 53, 57, 64], [34, 50, 53, 57, 60], [41, 53, 57, 60, 67], [36, 48, 55, 60, 62]];
+      // Original quick march: a brass fanfare, alternating bass, and a softened snare cadence.
+      const bar = Math.floor(step / 8) % 32, beat = step % 8;
+      const chords = [[38, 50, 53, 57], [33, 49, 52, 57], [43, 50, 55, 58], [34, 50, 53, 58], [41, 48, 53, 57]];
+      const progression = [0, 1, 0, 1, 2, 0, 1, 0, 3, 4, 2, 0, 3, 2, 1, 0];
       const melodies = [
-        [null, null, 65, null, 69, null, null, null], [62, null, null, null, 65, null, null, null],
-        [null, null, 69, null, 67, null, 65, null], [62, null, null, null, 60, null, null, null],
-        [65, null, null, 69, null, null, 74, null], [72, null, null, null, 69, null, null, null],
-        [67, null, null, null, 65, null, 60, null], [62, null, null, null, null, null, null, null]
+        [62, null, 62, 65, 69, null, 65, null], [64, null, 64, 67, 69, null, 61, null],
+        [62, null, 65, 67, 69, null, 74, null], [73, null, 69, null, 64, null, null, null],
+        [67, null, 67, 70, 69, null, 67, null], [65, null, 62, null, 57, null, 62, null],
+        [64, 65, 67, null, 69, null, 61, null], [62, null, null, null, 62, null, null, null],
+        [70, null, 70, 69, 65, null, 62, null], [69, null, 65, null, 60, null, 65, null],
+        [67, null, 70, null, 74, null, 70, null], [69, null, 65, null, 62, null, null, null],
+        [70, null, 65, 62, 58, null, 62, null], [67, null, 70, null, 69, 67, 65, null],
+        [64, null, 61, null, 57, 61, 64, 69], [62, null, null, null, null, null, null, null]
       ];
       const frequency = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
-      const chord = chords[bar % 4];
-      if (beat === 0) for (const note of chord.slice(1)) scheduleMusicPad(audio, output, frequency(note), start, 2.3, .025);
-      if (beat === 0 || beat === 3 || beat === 6) scheduleAudioNote(audio, output, frequency(chord[0] + (beat === 3 ? 7 : 0)), start, .48, .09, "sine", frequency(chord[0] + (beat === 3 ? 7 : 0)), .035);
-      const note = melodies[(bar + (bar >= 8 ? 4 : 0)) % melodies.length][beat];
+      const chord = chords[progression[bar % 16]];
+      if (beat % 2 === 1) for (const note of chord.slice(1)) scheduleMarchBrass(audio, output, frequency(note), start, .22, .018);
+      if (beat % 2 === 0) scheduleAudioNote(audio, output, frequency(chord[0] + (beat % 4 === 2 ? 7 : 0)), start, .4, .09, "triangle", frequency(chord[0] + (beat % 4 === 2 ? 7 : 0)), .035);
+      const phrase = melodies[bar % 16], note = phrase[beat];
       if (note !== null) {
-        scheduleMusicPad(audio, output, frequency(note), start, .72, .055);
+        let length = 1;
+        while (beat + length < phrase.length && phrase[beat + length] === null) length++;
+        scheduleMarchBrass(audio, output, frequency(note), start, length * musicStepDuration() * .86, .085);
+        if (bar >= 16 && beat % 4 === 0) scheduleMarchBrass(audio, output, frequency(chord[1]), start, .75, .025);
       }
-      if (beat === 0 || beat === 5) scheduleAudioNote(audio, output, 94, start, .24, .09, "sine", 43, .035);
-      if (beat === 4 && noise) {
+      if (beat === 0 || beat === 4) scheduleAudioNote(audio, output, 85, start, .28, .09, "sine", 40, .035);
+      if ((beat === 2 || beat === 6 || (bar % 4 === 3 && beat === 7)) && noise) {
         const source = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
-        source.buffer = noise; filter.type = "lowpass"; filter.frequency.value = 650;
-        gain.gain.setValueAtTime(.0001, start); gain.gain.exponentialRampToValueAtTime(.045, start + .04);
+        source.buffer = noise; filter.type = "bandpass"; filter.frequency.value = 1300; filter.Q.value = .7;
+        gain.gain.setValueAtTime(.0001, start); gain.gain.exponentialRampToValueAtTime(beat === 7 ? .022 : .055, start + .025);
         gain.gain.exponentialRampToValueAtTime(.0001, start + .18);
         source.connect(filter); filter.connect(gain); gain.connect(output);
         source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
@@ -11135,7 +11209,7 @@
       if (music.nextTime < audio.currentTime) music.nextTime = audio.currentTime + .04;
       while (music.nextTime < audio.currentTime + .18) {
         scheduleMusicStep(audio, music.gain, music.step, music.nextTime, music.noise);
-        music.step = (music.step + 1) % 128;
+        music.step = (music.step + 1) % 256;
         music.nextTime += musicStepDuration();
       }
     }
@@ -11225,6 +11299,11 @@
     function endRound(title, text, reward, flow) {
       if (game.ended) return;
       game.ended = true;
+      if (game.siege) {
+        game.siege.time = Math.max(1.25, game.siege.time);
+        game.siege.craftFall = 0;
+        game.siege.craftDoor = 1;
+      }
       game.shake = 0;
       game.wrecks = [];
       game.pickups = [];
@@ -11326,6 +11405,19 @@
       const driveableTanks = game.tanks.filter((tank) => tank.alive);
       updateActiveTankCharacteristics(driveableTanks, dt, { hazards: false });
       for (const tank of game.tanks) {
+        const transit = exit.doorTransit;
+        if (transit?.id === tank.id) {
+          transit.time = Math.min(.85, transit.time + dt);
+          const progress = transit.time / .85, ease = progress * progress * (3 - 2 * progress);
+          tank.x = transit.startX + ((transit.landing ? exit.door.x : -48) - transit.startX) * ease;
+          tank.y = transit.startY + (exit.door.y - transit.startY) * ease;
+          tank.bodyAngle = lerpAngle(transit.startAngle, transit.landing ? Math.PI / 2 : Math.PI, ease);
+          tank.turretAngle = tank.bodyAngle;
+          tank.trackOffset = (tank.trackOffset + dt * 26) % 16;
+          if (tank.carriedTank?.alive) syncCapturedElectricTank(tank, tank.carriedTank);
+          if (progress >= 1) { finishRoundReturn(tank); return; }
+          continue;
+        }
         if (!tank.alive && tank.controller === "human") {
           const keyboard = keyboardControl(tank.playerIndex).move;
           const pad = input[tank.playerIndex];
@@ -11339,20 +11431,15 @@
         }
         const atDoor = game.mode === "single" && exit.door.side === "left"
           ? tank.x <= exit.door.x + 10 && Math.abs(tank.y - exit.door.y) <= Math.max(20, 60 - tank.r)
+          : exit.door.side === "landing" ? Math.abs(tank.x - exit.door.x) < 38 && Math.abs(tank.y - exit.door.y) < 25
           : Math.hypot(tank.x - exit.door.x, tank.y - exit.door.y) < 68;
         if (tank.controller === "human" && exit.time > 1.5 && atDoor) {
-          if (tank.carriedTank?.alive) storeCapturedTank(tank);
-          placeGarageTankAtDoor("arena");
-          game.garage.bullets = [];
-          game.garage.selectedPad = tank.tankSlotIndex;
-          game.garage.accountId = tank.accountId;
-          game.selectedAccountIds = [tank.accountId, ...game.selectedAccountIds.filter((id) => id !== tank.accountId)].slice(0, 4);
-          saveSelectedAccountIds();
-          const account = game.accounts[tank.accountId];
-          game.garage.returnFromBattle = !tank.alive && !tankSlotAvailable(accountTankSlot(account, tank.tankSlotIndex));
-          game.garage.tank = null;
-          showMainMenu();
-          return;
+          if ((game.mode === "single" && exit.door.side === "left") || exit.door.side === "landing") {
+            exit.doorTransit = { id: tank.id, time: 0, startX: tank.x, startY: tank.y, startAngle: tank.bodyAngle,
+              landing: exit.door.side === "landing" };
+            input[tank.playerIndex].move = { x: 0, y: 0 }; input[tank.playerIndex].firing = false;
+            keys.clear();
+          } else { finishRoundReturn(tank); return; }
         }
       }
       updateBullets(dt);
@@ -11364,6 +11451,27 @@
       updateMovingMines(dt);
       updateCombatButtons();
       game.shake = Math.max(0, game.shake - dt * 15);
+    }
+
+    function finishRoundReturn(tank) {
+      const practice = game.mode === "single";
+      if (tank.carriedTank?.alive) storeCapturedTank(tank);
+      placeGarageTankAtDoor(game.mode === "siege" ? "siege" : "arena");
+      game.garage.bullets = [];
+      game.garage.selectedPad = tank.tankSlotIndex;
+      game.garage.accountId = tank.accountId;
+      game.selectedAccountIds = [tank.accountId, ...game.selectedAccountIds.filter((id) => id !== tank.accountId)].slice(0, 4);
+      saveSelectedAccountIds();
+      const account = game.accounts[tank.accountId];
+      game.garage.returnFromBattle = !tank.alive && !tankSlotAvailable(accountTankSlot(account, tank.tankSlotIndex));
+      game.garage.tank = null;
+      showMainMenu();
+      if (practice) {
+        const layout = garageLayout(), door = layout.arenaDoor;
+        game.garage.x = door.x + door.w / 2; game.garage.y = -32; game.garage.angle = Math.PI / 2;
+        game.garage.doorTransit = { direction: "out", time: 0, startRatio: game.garage.x / layout.w,
+          startY: -32, startAngle: Math.PI / 2, accountId: tank.accountId };
+      }
     }
 
     function updateCombatButtons() {
@@ -11633,9 +11741,25 @@
       drawLasers();
       for (const strike of game.airstrikes) drawAirstrikeMissile(strike);
       if (game.mode === "siege") drawSiegeEffects();
-      for (const tank of game.tanks) if (tank.alive && !tank.capturedById) drawTank(tank);
+      for (const tank of game.tanks) if (tank.alive && !tank.capturedById) {
+        ctx.save();
+        if (game.roundExit?.doorTransit?.id === tank.id) {
+          if (game.roundExit.doorTransit.landing) ctx.globalAlpha *= 1 - game.roundExit.doorTransit.time / .85;
+          else { ctx.beginPath(); ctx.rect(20, 0, WORLD.w, WORLD.h); ctx.clip(); }
+        }
+        drawTank(tank);
+        ctx.restore();
+      }
       if (game.mode === "air") drawAirGrabbers(camera.scale);
-      if (game.roundExit) for (const tank of game.tanks) if (tank.controller === "human" && !tank.alive) drawBrokenExitTank(tank.x, tank.y, tank.bodyAngle);
+      if (game.roundExit) for (const tank of game.tanks) if (tank.controller === "human" && !tank.alive) {
+        ctx.save();
+        if (game.roundExit.doorTransit?.id === tank.id) {
+          if (game.roundExit.doorTransit.landing) ctx.globalAlpha *= 1 - game.roundExit.doorTransit.time / .85;
+          else { ctx.beginPath(); ctx.rect(20, 0, WORLD.w, WORLD.h); ctx.clip(); }
+        }
+        drawBrokenExitTank(tank.x, tank.y, tank.bodyAngle);
+        ctx.restore();
+      }
       if (!game.roundExit) for (const tank of game.tanks) if (tank.alive && (!tank.optionalSecret || game.sideRoom?.revealed)) drawHealth(tank);
       if (game.mode === "blueRoom") drawBlueRoomForceField();
       if (game.airstrikeAim) drawAirstrikeAim(game.airstrikeAim);
@@ -11648,11 +11772,12 @@
 
     function drawBattleDoor() {
       const door = game.entryDoor;
+      if (door.side === "landing") return;
       if (game.mode === "single" && door.side === "left") {
         ctx.save();
         ctx.translate(-3, door.y + 68);
         ctx.rotate(-Math.PI / 2);
-        drawPracticeDoor(0, 0, 136, 55);
+        drawPracticeDoor(0, 0, 136, 45);
         ctx.restore();
         return;
       }
@@ -12093,6 +12218,10 @@
         ctx.lineTo(x, wall.y + 108 - doorOpen * 112);
         ctx.stroke();
       }
+      ctx.fillStyle = "#1d2b3a";
+      roundRect(wall.x + wall.w / 2 - 68, wall.y + wall.h - 114, 136, 94, 8); ctx.fill();
+      ctx.fillStyle = "#020609";
+      roundRect(wall.x + wall.w / 2 - 62, wall.y + wall.h - 108, 124, 82, 5); ctx.fill();
       ctx.restore();
     }
 
@@ -14417,6 +14546,7 @@
         if (available && tank.electricCapturedId) button.textContent = "Crush";
         else if (available && tank.splitCooldown > 0) button.textContent = `${Math.ceil(tank.splitCooldown)}s`;
         else button.textContent = available && tank.electricSplitTime > 0 ? `${Math.ceil(tank.electricSplitTime)}s` : "Split";
+        updatePowerControlLayout(zone, tank);
       });
     }
 
@@ -14753,7 +14883,12 @@
       shrinkButton.type = "button"; shrinkButton.className = "shrinkButton hidden"; shrinkButton.textContent = "Shrink";
       shrinkButton.title = "Shrink";
       shrinkButton.addEventListener("click", () => activateShrink(index));
-      zone.appendChild(shrinkButton);
+      const powerControls = document.createElement("div");
+      powerControls.className = "powerControls hidden";
+      phaseButton.title = "Split";
+      powerControls.appendChild(phaseButton);
+      powerControls.appendChild(shrinkButton);
+      zone.appendChild(powerControls);
       const fireButton = zone.querySelector(".fire");
       let firePointerId = null;
       fireButton.addEventListener("pointerdown", (e) => {
@@ -14855,6 +14990,6 @@
     showScreen("garage");
     requestAnimationFrame(loop);
   </script>
-  <script src="./app-install.js" defer></script>
+  <script src="./app-install.js?refresh=2" defer></script>
 </body>
 </html>

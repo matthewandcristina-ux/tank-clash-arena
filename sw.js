@@ -1,6 +1,6 @@
 const prefix = `tank-clash-arena:${self.registration.scope}:`;
-const cacheName = `${prefix}1`;
-const assets = ["./", "./manifest.webmanifest", "./app-install.js",
+const cacheName = `${prefix}2`;
+const assets = ["./", "./manifest.webmanifest", "./app-install.js?refresh=2",
   "./tank-clash-180.png", "./tank-clash-192.png", "./tank-clash-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -20,7 +20,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith((async () => {
       const cache = await caches.open(cacheName);
       try {
-        const response = await fetch(request);
+        const response = await fetch(request, { cache: "no-store" });
         if (response.ok && ["", "index.html"].includes(new URL(request.url).pathname.slice(new URL(self.registration.scope).pathname.length))) {
           await cache.put("./", response.clone()).catch(() => {});
         }
