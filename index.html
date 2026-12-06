@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.06.5">
+  <meta name="tank-clash-build" content="2026.12.06.6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1719,7 +1719,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.5</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.6</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -12722,11 +12722,16 @@
     }
 
     function drawObstacle(wall) {
-      if (wall.vaultEntrance && game.sideRoom?.revealed) {
-        const mouth = game.sideRoom.mouth;
+      const vault = game.sideRoom;
+      if (wall.vaultEntrance && vault && (vault.revealed || vault.type === "shrink")) {
+        const { mouth } = vault;
         ctx.save(); ctx.beginPath();
         ctx.rect(wall.x, wall.y, wall.w, mouth.y - wall.y);
         ctx.rect(wall.x, mouth.y + mouth.h, wall.w, wall.y + wall.h - mouth.y - mouth.h);
+        if (!vault.revealed) {
+          // Leave a small notch on the inner edge without exposing the room.
+          ctx.rect(wall.x + 12, mouth.y, wall.w - 12, mouth.h);
+        }
         ctx.clip();
         drawObstacle({ ...wall, vaultEntrance: false });
         ctx.restore();
