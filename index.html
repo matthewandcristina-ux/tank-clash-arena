@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.05.6">
+  <meta name="tank-clash-build" content="2026.12.05.7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1673,7 +1673,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.6</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.7</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -1900,7 +1900,7 @@
         <div class="upgradeRow">
           <div>
             <strong>Mine Destroyer</strong>
-            <span id="mineDestroyerUpgradeText">Locked - A reinforced front shovel crushes moving mines.</span>
+            <span id="mineDestroyerUpgradeText">Locked - A reinforced steel roller crushes moving mines.</span>
           </div>
           <button class="smallButton" data-upgrade="mineDestroyer" id="mineDestroyerUpgradeButton">Buy 1500</button>
         </div>
@@ -6213,7 +6213,7 @@
       utility: {
         none: "No rear attachment.",
         mineDropper: "Drop mines behind your tank.",
-        mineDestroyer: "Front boulder shield that crushes Desert moving mines. Float Pad and Hovercraft glide safely over them instead."
+        mineDestroyer: "Front steel mine roller that crushes Desert moving mines. Float Pad and Hovercraft glide safely over them instead."
       }
     };
 
@@ -6388,8 +6388,8 @@
         ? "Equipped - Two 15-second three-piece cover walls per battle. Friendly shots pass through."
         : "Locked - Place two 15-second three-piece cover walls per battle.";
       mineDestroyerUpgradeText.textContent = game.upgrades.mineDestroyer
-        ? "Equipped - The front shovel crushes ground mines and moving mines. Hover and float bases already glide over them."
-        : "A reinforced front shovel crushes ground mines and moving mines. Hover and float bases glide over them instead.";
+        ? "Equipped - The steel roller crushes ground mines and moving mines. Hover and float bases already glide over them."
+        : "A reinforced steel roller crushes ground mines and moving mines. Hover and float bases glide over them instead.";
       paintUpgradeText.textContent = game.upgrades.paint
         ? "Equipped - Pick separate Top, Body, and Base colors in Tank Bay."
         : "Locked - Unlock the Tank Bay paint booth.";
@@ -13319,6 +13319,67 @@
       ctx.restore();
     }
 
+    function drawMineDestroyer(pctx) {
+      pctx.save();
+      pctx.lineWidth = 1.5;
+      pctx.strokeStyle = "#233039";
+      for (const side of [-1, 1]) {
+        pctx.fillStyle = "#34454e";
+        previewRoundRect(pctx, 18, side * 11 - 3, 23, 6, 2); pctx.fill(); pctx.stroke();
+        pctx.fillStyle = "#c6d5db";
+        pctx.fillRect(25, side * 11 - 1, 13, 2);
+        pctx.fillStyle = "#82969f";
+        previewRoundRect(pctx, 18, side * 11 - 4, 7, 8, 2); pctx.fill();
+        pctx.fillStyle = "#233039";
+        pctx.beginPath(); pctx.arc(21.5, side * 11, 1.5, 0, Math.PI * 2); pctx.fill();
+      }
+      pctx.fillStyle = "#233039";
+      previewRoundRect(pctx, 36, -17, 16, 34, 4); pctx.fill();
+      pctx.fillStyle = "#6c828c";
+      previewRoundRect(pctx, 38, -15, 12, 30, 3); pctx.fill();
+      pctx.fillStyle = "#afc2ca";
+      pctx.fillRect(39, -14, 3, 28);
+      for (const y of [-12, -6, 0, 6, 12]) {
+        pctx.fillStyle = "#34454e"; pctx.fillRect(37, y - 1.5, 14, 3);
+        pctx.fillStyle = "#d2dfe4"; pctx.fillRect(38, y - 1.5, 4, 1);
+      }
+      for (const side of [-1, 1]) {
+        pctx.fillStyle = "#34454e";
+        previewRoundRect(pctx, 34, side * 15 - 2, 18, 4, 1); pctx.fill();
+        pctx.fillStyle = "#e5bf53"; pctx.fillRect(35, side * 15 - 1, 5, 2);
+        pctx.fillStyle = "#c6d5db";
+        pctx.beginPath(); pctx.arc(47, side * 15, 1, 0, Math.PI * 2); pctx.fill();
+      }
+      pctx.restore();
+    }
+
+    function drawMineDestroyerSide(pctx, x, y) {
+      pctx.save(); pctx.translate(x, y);
+      pctx.lineWidth = 3; pctx.strokeStyle = "#233039";
+      pctx.fillStyle = "#34454e";
+      previewRoundRect(pctx, -14, -12, 39, 12, 4); pctx.fill(); pctx.stroke();
+      pctx.fillStyle = "#c6d5db"; pctx.fillRect(-4, -9, 25, 4);
+      pctx.fillStyle = "#233039";
+      pctx.beginPath(); pctx.arc(30, 6, 24, 0, Math.PI * 2); pctx.fill();
+      pctx.fillStyle = "#82969f";
+      pctx.beginPath(); pctx.arc(30, 6, 19, 0, Math.PI * 2); pctx.fill();
+      for (let i = 0; i < 8; i++) {
+        pctx.save(); pctx.translate(30, 6); pctx.rotate(i * Math.PI / 4);
+        pctx.fillStyle = "#34454e"; pctx.fillRect(15, -3, 8, 6);
+        pctx.fillStyle = "#c6d5db"; pctx.fillRect(17, -3, 4, 2);
+        pctx.restore();
+      }
+      pctx.fillStyle = "#34454e";
+      pctx.beginPath(); pctx.arc(30, 6, 10, 0, Math.PI * 2); pctx.fill();
+      pctx.fillStyle = "#c6d5db";
+      pctx.beginPath(); pctx.arc(30, 6, 4, 0, Math.PI * 2); pctx.fill();
+      for (const offset of [-1, 1]) {
+        pctx.fillStyle = "#e5bf53";
+        pctx.fillRect(-8 + (offset + 1) * 6, -11, 4, 8);
+      }
+      pctx.restore();
+    }
+
     function drawElectricSplitTread(centerY, offset, accent) {
       const x = -ELECTRIC_SPLIT_HALF_LENGTH;
       const y = centerY - ELECTRIC_SPLIT_HALF_WIDTH;
@@ -13475,15 +13536,7 @@
         ctx.fill();
       }
       if (tank.mineDestroyer) {
-        ctx.fillStyle = "#7f6241";
-        roundRect(22, -17, 30, 34, 9);
-        ctx.fill();
-        ctx.fillStyle = "#c9ad78";
-        roundRect(27, -13, 20, 26, 7);
-        ctx.fill();
-        ctx.strokeStyle = "#4e3926";
-        ctx.lineWidth = 3;
-        ctx.stroke();
+        drawMineDestroyer(ctx);
       }
       if (tank.armorLevel > 0 && !splitElectric) {
         ctx.fillStyle = "#dbe4ee";
@@ -13856,12 +13909,7 @@
         pctx.fill();
       }
       if (tankClass.utility === "mineDestroyer" && !tankClass.waterGlide) {
-        pctx.fillStyle = "#7f6241";
-        previewRoundRect(pctx, 22, -17, 30, 34, 9);
-        pctx.fill();
-        pctx.fillStyle = "#c9ad78";
-        previewRoundRect(pctx, 27, -13, 20, 26, 7);
-        pctx.fill();
+        drawMineDestroyer(pctx);
       }
       pctx.rotate(-.12);
       pctx.fillStyle = shade(tankClass.topColor, -.14);
@@ -14058,12 +14106,7 @@
           pctx.fill();
         }
         if (tankClass.utility === "mineDestroyer" && !tankClass.waterGlide) {
-          pctx.fillStyle = "#7f6241";
-          previewRoundRect(pctx, bodyW / 2 - 2, bodyY + 14, 38, 48, 10);
-          pctx.fill();
-          pctx.fillStyle = "#c9ad78";
-          previewRoundRect(pctx, bodyW / 2 + 5, bodyY + 21, 24, 34, 8);
-          pctx.fill();
+          drawMineDestroyerSide(pctx, bodyW / 2, bodyY + 48);
         }
       }
 
