@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.06.1">
+  <meta name="tank-clash-build" content="2026.12.06.2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1658,7 +1658,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.1</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.2</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -1901,7 +1901,7 @@
             <strong>Repair Drone</strong>
             <span id="repairDroneUpgradeText">Level 0/3 - A hovering service drone slowly repairs your tank while you are stopped.</span>
           </div>
-          <button class="smallButton" data-upgrade="repairDrone" id="repairDroneUpgradeButton">Buy 500</button>
+          <button class="smallButton" data-upgrade="repairDrone" id="repairDroneUpgradeButton">Buy 2000</button>
         </div>
       </div>
       <div class="menuButtons">
@@ -6463,7 +6463,7 @@
       if (type === "barricade") return level > 0 ? null : 1000;
       if (type === "mineDestroyer") return level > 0 ? null : 1500;
       if (type === "paint") return level > 0 ? null : 500;
-      if (type === "repairDrone") return [500, 1000, 1500][level] ?? null;
+      if (type === "repairDrone") return [2000, 1000, 1500][level] ?? null;
       if (type === "reload") return [25, 45, 75][level] ?? null;
       if (type === "speed") return [30, 55, 85, 125, 1000][level] ?? null;
       if (type === "bulletSpeed") return [20, 35, 55][level] ?? null;
