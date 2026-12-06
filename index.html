@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.05.7">
+  <meta name="tank-clash-build" content="2026.12.05.8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1673,7 +1673,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.7</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.8</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -10063,11 +10063,23 @@
         const a = game.bullets[i];
         if (a.life <= 0) continue;
         for (let j = i + 1; j < game.bullets.length; j++) {
+          if (a.life <= 0) break;
           const b = game.bullets[j];
           if (b.life <= 0 || sameTeam(a.team, b.team) || a.owner === b.owner) continue;
           if (Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r + 4) continue;
           const x = (a.x + b.x) / 2;
           const y = (a.y + b.y) / 2;
+          // Boss shells take priority over the HIMARS missile's intercept armor.
+          const aBoss = isBossBullet(a);
+          const bBoss = isBossBullet(b);
+          if (aBoss !== bBoss) {
+            const broken = aBoss ? b : a;
+            broken.life = 0;
+            playWallHitSound();
+            burst(x, y, COLORS.wallEdge, 10, 190);
+            burst(x, y, "#fff7df", 5, 120);
+            continue;
+          }
           const missile = a.himarsRocket ? a : b.himarsRocket ? b : null;
           if (missile) {
             const other = missile === a ? b : a;
@@ -10080,16 +10092,6 @@
             }
             missile.life = 0;
             explodeRocket(missile);
-            continue;
-          }
-          const aBoss = isBossBullet(a);
-          const bBoss = isBossBullet(b);
-          if (aBoss !== bBoss) {
-            const broken = aBoss ? b : a;
-            broken.life = 0;
-            playWallHitSound();
-            burst(x, y, COLORS.wallEdge, 10, 190);
-            burst(x, y, "#fff7df", 5, 120);
             continue;
           }
           if (a.type === "rocket") explodeRocket(a);
