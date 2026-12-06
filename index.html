@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.05.2">
+  <meta name="tank-clash-build" content="2026.12.05.3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1673,7 +1673,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.2</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.3</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -1902,7 +1902,7 @@
             <strong>Mine Destroyer</strong>
             <span id="mineDestroyerUpgradeText">Locked - A reinforced front shovel crushes moving mines.</span>
           </div>
-          <button class="smallButton" data-upgrade="mineDestroyer" id="mineDestroyerUpgradeButton">Buy 3000</button>
+          <button class="smallButton" data-upgrade="mineDestroyer" id="mineDestroyerUpgradeButton">Buy 1500</button>
         </div>
         <div class="upgradeRow">
           <div>
@@ -5875,7 +5875,7 @@
       utilities: {
         none: { name: "No Rear Gear", cost: 0 },
         mineDropper: { name: "Mine Dropper", cost: 500 },
-        mineDestroyer: { name: "Mine Destroyer", cost: 3000 }
+        mineDestroyer: { name: "Mine Destroyer", cost: 1500 }
       }
     };
 
@@ -6337,7 +6337,7 @@
         return level > 0 ? null : 2000;
       }
       if (type === "barricade") return level > 0 ? null : 1000;
-      if (type === "mineDestroyer") return level > 0 ? null : 3000;
+      if (type === "mineDestroyer") return level > 0 ? null : 1500;
       if (type === "paint") return level > 0 ? null : 500;
       if (type === "repairDrone") return [10000, 15000, 20000][level] ?? null;
       if (type === "reload") return [25, 45, 75][level] ?? null;
