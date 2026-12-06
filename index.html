@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.06.2">
+  <meta name="tank-clash-build" content="2026.12.06.3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1550,28 +1550,49 @@
       position: absolute;
       top: max(14px, env(safe-area-inset-top));
       right: max(14px, env(safe-area-inset-right));
+      width: 48px;
+      height: 48px;
       min-height: 48px;
-      padding: 8px 14px;
+      padding: 4px;
+      border: 0;
+      background: transparent;
+      color: #b1b8bc;
+      box-shadow: none;
       pointer-events: auto;
     }
+    .garageSettings:active { box-shadow: none; }
+    .garageSettings svg { display: block; width: 100%; height: 100%; }
+    #garageUi { --garage-stick-size: 124px; }
 
     .garagePadPanel {
       position: absolute;
-      right: calc(max(14px, env(safe-area-inset-right)) + 94px);
-      bottom: calc(max(14px, env(safe-area-inset-bottom)) + 160px);
-      width: min(290px, calc(100vw - 180px));
+      left: calc(max(14px, env(safe-area-inset-left)) + var(--garage-stick-size) + 10px);
+      bottom: max(18px, env(safe-area-inset-bottom));
+      width: max(64px, min(180px, calc(100vw - var(--garage-stick-size) - 222px)));
+      display: grid;
+      gap: 7px;
+      pointer-events: auto;
+    }
+    .garagePadDetails {
+      position: fixed;
+      left: max(14px, env(safe-area-inset-left));
+      bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--garage-stick-size) + 50px);
+      width: min(290px, calc(100vw - 28px));
+      max-height: calc(100dvh - var(--garage-stick-size) - 170px);
+      overflow: auto;
       display: grid;
       gap: 7px;
       padding: 12px;
       border: 2px solid #8de9ff;
       border-radius: 6px;
       background: rgba(20, 33, 61, .94);
-      pointer-events: auto;
+      touch-action: pan-y;
     }
 
     .garagePadPanel strong { font-size: 1.1rem; }
     .garagePadPanel span { color: #c4d6dc; font-size: .82rem; font-weight: 750; }
     .garagePadPanel .smallButton { min-height: 36px; font-size: .78rem; }
+    .garagePadPanel > button { padding: 6px 8px; white-space: nowrap; }
 
     #touchLayer.garageControls .controlZone.p1 .aimStick,
     #touchLayer.garageControls .controlZone.p1 .mineButton,
@@ -1620,11 +1641,13 @@
       #settingsMenu .accountGrid { grid-template-columns: 1fr; }
       .garageHud { width: calc(100% - 135px); font-size: .82rem; }
       .garageHud span { line-height: 1.15; overflow-wrap: anywhere; }
-      .garageSettings { padding-inline: 8px; }
-      .garagePadPanel { width: min(210px, calc(100vw - 180px)); }
-      .garagePadPanel:not(.expanded) { width: auto; padding: 0; border: 0; background: none; }
       .airScores { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: min(175px, 54vw); }
       .airBack { min-height: 45px; padding: 8px 11px; }
+    }
+    @media (max-width: 740px) { #garageUi { --garage-stick-size: 104px; } }
+    @media (max-width: 360px) {
+      .garagePadPanel { left: max(14px, env(safe-area-inset-left)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--garage-stick-size) + 36px); width: 100px; }
+      .garagePadDetails { bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--garage-stick-size) + 90px); max-height: calc(100dvh - var(--garage-stick-size) - 210px); }
     }
     .powerControls { display: flex; width: 76px; height: 76px; grid-column: 1; grid-row: 5; gap: 0; pointer-events: auto; }
     #touchLayer .controlZone .powerControls > button { position: static; flex: 1; width: 76px; height: 76px; min-width: 0; margin: 0; padding: 0; font-size: .6rem; }
@@ -1648,7 +1671,7 @@
 
   <div id="garageUi" class="screen active" aria-label="Tank garage">
     <div class="garageHud"><strong id="garagePlayerName">Player 1</strong><span id="garageBalance">0 Steel Bucks</span></div>
-    <button id="garageSettingsButton" class="smallButton garageSettings" type="button">Settings</button>
+    <button id="garageSettingsButton" class="smallButton garageSettings" type="button" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12.22 2h-.44a2 2 0 0 0-2 1.72l-.12.87a2 2 0 0 1-1.18 1.52l-.2.09a2 2 0 0 1-1.9-.18l-.7-.54a2 2 0 0 0-2.64.73l-.22.38a2 2 0 0 0 .64 2.65l.7.53a2 2 0 0 1 .72 1.75v.22a2 2 0 0 1-.72 1.75l-.7.53a2 2 0 0 0-.64 2.65l.22.38a2 2 0 0 0 2.64.73l.7-.54a2 2 0 0 1 1.9-.18l.2.09a2 2 0 0 1 1.18 1.52l.12.87a2 2 0 0 0 2 1.72h.44a2 2 0 0 0 2-1.72l.12-.87a2 2 0 0 1 1.18-1.52l.2-.09a2 2 0 0 1 1.9.18l.7.54a2 2 0 0 0 2.64-.73l.22-.38a2 2 0 0 0-.64-2.65l-.7-.53a2 2 0 0 1-.72-1.75v-.22a2 2 0 0 1 .72-1.75l.7-.53a2 2 0 0 0 .64-2.65l-.22-.38a2 2 0 0 0-2.64-.73l-.7.54a2 2 0 0 1-1.9.18l-.2-.09a2 2 0 0 1-1.18-1.52l-.12-.87a2 2 0 0 0-2-1.72Z M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0Z"/></svg></button>
     <div id="garagePadPanel" class="garagePadPanel" aria-live="polite"></div>
   </div>
 
@@ -1658,7 +1681,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.2</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.3</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2278,6 +2301,10 @@
         if (e.code === "KeyE" && !e.repeat) usePlaygroundAction();
         if (e.code === "Escape") openPlaygroundSettings();
       }
+      if (e.code === "Escape" && game.state === "playing" && game.mode === "blueRoom") {
+        if (!game.roundExit) endRound("Training Ended", "Training stopped. Your saved learning is kept.", 0, "menu");
+        return;
+      }
       if (e.code === "Escape" && (game.state === "playing" || game.state === "air")) showMainMenu();
       if (e.code === "Escape" && settingsMenu.classList.contains("active")) showScreen("garage");
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
@@ -2326,9 +2353,9 @@
       const returningFromTankRoom = screen === "garage" && tankBayMenu.classList.contains("active");
       const returningFromUpgradeRoom = screen === "garage" && upgradeMenu.classList.contains("active");
       const returningFromArenaMenu = screen === "garage" && mainMenu.classList.contains("active");
-      if (returningFromTankRoom) placeGarageTankAtDoor("tank");
-      else if (returningFromUpgradeRoom) placeGarageTankAtDoor("upgrade");
-      else if (returningFromArenaMenu && game.garage.returnDoor) placeGarageTankAtDoor(game.garage.returnDoor);
+      if (returningFromTankRoom) placeGarageTankAtDoor("tank", true);
+      else if (returningFromUpgradeRoom) placeGarageTankAtDoor("upgrade", true);
+      else if (returningFromArenaMenu && game.garage.returnDoor) placeGarageTankAtDoor(game.garage.returnDoor, true);
       garageUi.classList.toggle("active", screen === "garage");
       settingsMenu.classList.toggle("active", screen === "settings");
       mainMenu.classList.toggle("active", screen === "main");
@@ -2448,10 +2475,12 @@
 
     function garageDoorSpawn(kind) {
       const layout = garageLayout();
+      if (kind === "playground") return { x: layout.playgroundDoor.x - 100, y: layout.playgroundDoor.y + layout.playgroundDoor.h / 2, angle: Math.PI };
       if (kind === "tank") return { x: layout.tankDoor.x + layout.tankDoor.w + 92, y: layout.tankDoor.y + layout.tankDoor.h / 2, angle: 0 };
       if (kind === "upgrade") return { x: layout.upgradeDoor.x + layout.upgradeDoor.w + 92, y: layout.upgradeDoor.y + layout.upgradeDoor.h / 2, angle: 0 };
       const door = layout.topDoors.find((candidate) => candidate.kind === kind) || layout.arenaDoor;
-      return { x: door.x + door.w / 2, y: door.y + door.h + 62, angle: Math.PI / 2 };
+      const account = garageAccount(), radius = playerTankConfig(account, accountTankSlot(account), 0, 0).r;
+      return { x: clamp(door.x + door.w / 2, 64 + radius, layout.w - 64 - radius), y: door.y + door.h + 62, angle: Math.PI / 2 };
     }
 
     function garageTopDoorAt(layout, x, y, reach = 0) {
@@ -2468,7 +2497,7 @@
       return requestStartGame("single");
     }
 
-    function placeGarageTankAtDoor(kind) {
+    function placeGarageTankAtDoor(kind, emerge = false) {
       const spawn = garageDoorSpawn(kind);
       game.garage.x = spawn.x;
       game.garage.y = spawn.y;
@@ -2478,6 +2507,28 @@
       game.garage.camera = null;
       game.garage.returnDoor = null;
       game.garage.doorTransit = null;
+      if (emerge) beginGarageDoorTransit(kind, "out");
+    }
+
+    function garageDoorFor(kind, layout = garageLayout()) {
+      if (kind === "tank") return layout.tankDoor;
+      if (kind === "upgrade") return layout.upgradeDoor;
+      if (kind === "playground") return layout.playgroundDoor;
+      return layout.topDoors.find((door) => door.kind === kind) || layout.arenaDoor;
+    }
+
+    function beginGarageDoorTransit(kind, direction = "in") {
+      const layout = garageLayout(), door = garageDoorFor(kind, layout), account = garageAccount();
+      if (direction === "out") {
+        game.garage.x = door.side === "left" ? -48 : door.side === "right" ? layout.w + 48 : door.x + door.w / 2;
+        game.garage.y = door.side === "top" ? -48 : door.y + door.h / 2;
+        game.garage.angle = door.side === "left" ? 0 : door.side === "right" ? Math.PI : Math.PI / 2;
+        game.garage.tank = null;
+      }
+      game.garage.doorTransit = { kind, direction, time: 0, startRatio: game.garage.x / layout.w,
+        startY: game.garage.y, startAngle: game.garage.angle, accountId: account.id };
+      input[0].move = { x: 0, y: 0 }; input[0].firing = false; keys.clear();
+      if (game.garage.tank) { game.garage.tank.laserTime = 0; game.garage.tank.laserSegments = []; }
     }
 
     function enterGarageRoom(kind) {
@@ -2507,14 +2558,14 @@
         : training ? `Training ${slot.trainingLevel}: ${formatRemainingTime(slot.trainingUntil)}`
         : slot.repairPending ? "Bring the wreck to this pad"
         : broken ? `Repairing: ${formatRemainingTime(slot.wreckedUntil)}` : "Ready";
-      const compact = innerWidth <= 600 && !game.garage.panelExpanded;
+      const compact = !game.garage.panelExpanded;
       garagePadPanel.classList.toggle("expanded", !compact);
+      const toggle = `<button class="smallButton" type="button" data-garage-action="${compact ? "expand" : "collapse"}" aria-expanded="${!compact}" title="Tank ${index + 1}: ${status}">Tank ${index + 1}</button>`;
       if (compact) {
-        garagePadPanel.innerHTML = `<button class="smallButton" type="button" data-garage-action="expand">Tank ${index + 1}: ${status}</button>`;
+        garagePadPanel.innerHTML = toggle;
         return;
       }
       let actions = "";
-      if (innerWidth <= 600) actions += `<button class="smallButton alt" type="button" data-garage-action="collapse">Close</button>`;
       if (!owned) actions = `<button class="smallButton" type="button" data-garage-action="buy" ${account.steelBucks < tankPurchaseCost(index) ? "disabled" : ""}>Buy Tank</button>`;
       else {
         if (index !== account.activeTankSlot && !training && !broken) actions += `<button class="smallButton" type="button" data-garage-action="use">Use Tank</button>`;
@@ -2522,14 +2573,14 @@
         if (training) actions += `<button class="smallButton" type="button" data-garage-action="train" ${account.goldenBullets < slot.trainingLevel ? "disabled" : ""}>Skip: ${slot.trainingLevel} Golden</button>`;
         else if (!broken && slot.accuracyTraining < 3) actions += `<button class="smallButton" type="button" data-garage-action="train">Train Accuracy</button>`;
       }
-      garagePadPanel.innerHTML = `<strong>Tank ${index + 1}${account.activeTankSlot === index ? " - In Use" : ""}</strong><span>${status}${owned ? `  |  Accuracy ${slot.accuracyTraining}/3` : ""}</span>${actions}`;
+      garagePadPanel.innerHTML = `${toggle}<div class="garagePadDetails"><strong>Tank ${index + 1}${account.activeTankSlot === index ? " - In Use" : ""}</strong><span>${status}${owned ? `  |  Accuracy ${slot.accuracyTraining}/3` : ""}</span>${actions}</div>`;
     }
 
-    function selectGaragePad(index) {
+    function selectGaragePad(index, expand = true) {
       const account = garageAccount();
       if (!account || index < 0 || index > 2) return;
       game.garage.selectedPad = index;
-      game.garage.panelExpanded = true;
+      game.garage.panelExpanded = expand;
       const slot = account.tankSlots[index];
       settleTankSlot(account, slot);
       // A pad only selects a tank. The Use Tank button is what swaps the driver.
@@ -2773,15 +2824,15 @@
       settleTankSlot(account, slot);
       if (slot.repairPending) game.garage.returnFromBattle = true;
       const broken = game.garage.returnFromBattle && !tankSlotAvailable(slot);
+      if (game.garage.doorTransit) {
+        updateGarageDoorTransit(syncGarageTank(account, slot), layout, dt);
+        return;
+      }
       if (!tankSlotAvailable(slot) && !game.garage.returnFromBattle) return;
       const keyboard = keyboardControl(0);
       let move = Math.hypot(keyboard.move.x, keyboard.move.y) > .05 ? keyboard.move : input[0].move;
       const tank = syncGarageTank(account, slot);
       updateAirstrikeButtons();
-      if (game.garage.doorTransit) {
-        updateGarageDoorTransit(tank, layout, dt);
-        return;
-      }
       if (broken) {
         if (Math.hypot(move.x, move.y) < .05) {
           const pad = layout.pads[account.activeTankSlot];
@@ -2809,25 +2860,19 @@
       if (!broken && updatePlaygroundEntrance(tank, layout, move, dt)) return;
       const topDoor = garageTopDoorAt(layout, x, y, broken ? 0 : tank.r + 14);
       if (topDoor && !broken) {
-        if (topDoor.kind === "arena") {
-          game.garage.doorTransit = { direction: "in", time: 0, startRatio: tank.x / layout.w,
-            startY: tank.y, startAngle: tank.bodyAngle, accountId: account.id };
-          input[0].move = { x: 0, y: 0 }; input[0].firing = false;
-          tank.laserTime = 0; tank.laserSegments = [];
-          return;
-        }
-        return enterGarageTopDoor(topDoor.kind);
+        beginGarageDoorTransit(topDoor.kind);
+        return;
       }
       const sideDoorReach = 78 + (broken ? 28 : tank.r + 14);
-      if (x < sideDoorReach && y > layout.tankDoor.y - 12 && y < layout.tankDoor.y + layout.tankDoor.h + 12) return enterGarageRoom("tank");
-      if (x < sideDoorReach && y > layout.upgradeDoor.y - 12 && y < layout.upgradeDoor.y + layout.upgradeDoor.h + 12) return enterGarageRoom("upgrade");
+      if (x < sideDoorReach && y > layout.tankDoor.y - 12 && y < layout.tankDoor.y + layout.tankDoor.h + 12) return beginGarageDoorTransit("tank");
+      if (x < sideDoorReach && y > layout.upgradeDoor.y - 12 && y < layout.upgradeDoor.y + layout.upgradeDoor.h + 12) return beginGarageDoorTransit("upgrade");
       for (let index = 0; index < layout.pads.length; index++) {
         const pad = layout.pads[index];
         if (broken && account.activeTankSlot === index && Math.hypot(x - pad.x, y - pad.y) < Math.max(62, layout.padRadius * .7)) {
           if (slot.repairPending) { slot.repairPending = false; slot.wreckedUntil = Date.now() + 60_000; saveAccounts(); }
           game.garage.returnFromBattle = false; game.garage.selectedPad = index; renderGarage(); break;
         }
-        if (Math.hypot(x - pad.x, y - pad.y) < Math.max(68, layout.padRadius * .72) && game.garage.selectedPad !== index) selectGaragePad(index);
+        if (Math.hypot(x - pad.x, y - pad.y) < Math.max(68, layout.padRadius * .72) && game.garage.selectedPad !== index) selectGaragePad(index, false);
       }
     }
 
@@ -2836,11 +2881,13 @@
       if (transit.accountId !== tank.accountId) { game.garage.doorTransit = null; return; }
       transit.time = Math.min(.85, transit.time + dt);
       const progress = transit.time / .85, ease = progress * progress * (3 - 2 * progress);
-      const entering = transit.direction === "in", door = layout.arenaDoor;
-      const endY = entering ? -32 : door.h + 62;
-      tank.x = transit.startRatio * layout.w * (1 - ease) + (door.x + door.w / 2) * ease;
-      tank.y = transit.startY + (endY - transit.startY) * ease;
-      tank.bodyAngle = lerpAngle(transit.startAngle, entering ? -Math.PI / 2 : Math.PI / 2, ease);
+      const entering = transit.direction === "in", kind = transit.kind || "arena", door = garageDoorFor(kind, layout);
+      const destination = entering ? { x: door.side === "left" ? -48 : door.side === "right" ? layout.w + 48 : door.x + door.w / 2,
+        y: door.side === "top" ? -48 : door.y + door.h / 2, angle: door.side === "left" ? Math.PI : door.side === "right" ? 0 : -Math.PI / 2 }
+        : garageDoorSpawn(kind);
+      tank.x = transit.startRatio * layout.w * (1 - ease) + destination.x * ease;
+      tank.y = transit.startY + (destination.y - transit.startY) * ease;
+      tank.bodyAngle = lerpAngle(transit.startAngle, destination.angle, ease);
       tank.turretAngle = tank.bodyAngle;
       tank.trackOffset = (tank.trackOffset + dt * 26) % 16;
       Object.assign(game.garage, { x: tank.x, y: tank.y, angle: tank.bodyAngle });
@@ -2848,7 +2895,9 @@
       if (progress < 1 || transit.promptShown) return;
       if (entering) {
         transit.promptShown = true;
-        requestStartGame("single");
+        if (kind === "tank" || kind === "upgrade") enterGarageRoom(kind);
+        else if (kind === "playground") enterPlaygroundLevel(0);
+        else enterGarageTopDoor(kind);
       } else game.garage.doorTransit = null;
     }
 
@@ -2895,38 +2944,36 @@
       ctx.restore();
     }
 
-    function drawTopWallDoor(door, open = false) {
-      if (door.kind === "arena") {
-        drawPracticeDoor(door.x, -3, door.w, 63);
-        return;
-      }
-      const { x, w, label } = door;
-      const wallDepth = 60;
+    function drawInsetGarageDoor(door, square = false) {
+      const side = door.side || "left";
       ctx.save();
-      ctx.fillStyle = open ? "#03090d" : "#07131d";
-      ctx.fillRect(x + 4, 0, w - 8, wallDepth + 8);
-      ctx.fillStyle = "rgba(2,9,13,.42)";
-      ctx.beginPath();
-      ctx.moveTo(x + 4, wallDepth);
-      ctx.lineTo(x + w - 4, wallDepth);
-      ctx.lineTo(x + w - 18, wallDepth + 17);
-      ctx.lineTo(x + 18, wallDepth + 17);
-      ctx.closePath();
-      ctx.fill();
-      drawGarageWallBlock(x - 10, 0, 14, wallDepth);
-      drawGarageWallBlock(x + w - 4, 0, 14, wallDepth);
-      drawGarageWallBlock(x + 4, 0, w - 8, 10);
-      ctx.fillStyle = "rgba(105,225,239,.5)";
-      roundRect(x + 17, wallDepth - 3, w - 34, 6, 3); ctx.fill();
-      const plaqueW = Math.min(w - 20, Math.max(84, label.length * 13 + 30));
-      ctx.fillStyle = "#172f3b";
-      roundRect(x + w / 2 - plaqueW / 2, 13, plaqueW, 31, 4); ctx.fill();
-      ctx.fillStyle = "#fff7df";
-      ctx.font = `900 ${label.length > 7 ? 14 : 18}px system-ui`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, x + w / 2, 29, Math.max(34, w - 22));
+      if (square) {
+        ctx.fillStyle = "#78959e"; ctx.fillRect(door.x, door.y, door.w, door.h);
+        ctx.fillStyle = "#020609"; ctx.fillRect(door.x, door.y + 7, door.w - 7, door.h - 14);
+      } else if (side === "top") drawPracticeDoor(door.x, -3, door.w, 63);
+      else if (side === "left") {
+        ctx.translate(-3, door.y + door.h); ctx.rotate(-Math.PI / 2);
+        drawPracticeDoor(0, 0, door.h, 63);
+      } else {
+        ctx.translate(door.x + door.w + 3, door.y); ctx.rotate(Math.PI / 2);
+        drawPracticeDoor(0, 0, door.h, 63);
+      }
       ctx.restore();
+      if (!door.label || door.kind === "arena") return;
+      ctx.save(); ctx.fillStyle = "#fff7df"; ctx.font = "900 14px system-ui";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      if (side === "top") {
+        const words = door.w < 100 ? door.label.split(" ") : [door.label];
+        words.forEach((word, index) => ctx.fillText(word, door.x + door.w / 2, 103 + index * 15, door.w - 6));
+      } else {
+        ctx.translate(side === "left" ? 84 : door.x - 8, door.y + door.h / 2);
+        ctx.rotate(-Math.PI / 2); ctx.fillText(door.label, 0, 0);
+      }
+      ctx.restore();
+    }
+
+    function drawTopWallDoor(door, open = false) {
+      drawInsetGarageDoor(door);
     }
 
     function drawPracticeDoor(x, y, w, h) {
@@ -2948,33 +2995,7 @@
     }
 
     function drawSideWallDoor(door, open = false) {
-      const { y, h, label } = door;
-      const wallDepth = 60;
-      const passageDepth = 78;
-      ctx.save();
-      ctx.fillStyle = open ? "#03090d" : "#07131d";
-      ctx.fillRect(0, y + 5, passageDepth, h - 10);
-      ctx.fillStyle = "rgba(2,9,13,.42)";
-      ctx.beginPath();
-      ctx.moveTo(wallDepth, y + 5);
-      ctx.lineTo(passageDepth + 14, y + 19);
-      ctx.lineTo(passageDepth + 14, y + h - 19);
-      ctx.lineTo(wallDepth, y + h - 5);
-      ctx.closePath();
-      ctx.fill();
-      drawGarageWallBlock(0, y - 12, wallDepth, 17);
-      drawGarageWallBlock(0, y + h - 5, wallDepth, 17);
-      drawGarageWallBlock(0, y + 5, 10, h - 10);
-      ctx.fillStyle = "rgba(105,225,239,.45)";
-      roundRect(wallDepth - 3, y + 18, 6, h - 36, 3); ctx.fill();
-      const plaqueW = Math.min(136, Math.max(92, label.length * 13 + 28));
-      ctx.translate(29, y + h / 2);
-      ctx.rotate(-Math.PI / 2);
-      ctx.fillStyle = "#172f3b";
-      roundRect(-plaqueW / 2, -17, plaqueW, 34, 5); ctx.fill();
-      ctx.fillStyle = "#fff7df"; ctx.font = "900 17px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(label, 0, 0);
-      ctx.restore();
+      drawInsetGarageDoor(door);
     }
 
     function drawGarageRepairRig(x, y) {
@@ -3027,22 +3048,14 @@
     }
 
     function drawGarageWalls(layout) {
-      const spans = (start, length, holeStart, holeLength) => start < holeStart + holeLength && start + length > holeStart;
-      for (let x = 0; x < layout.w; x += 96) {
-        const topGap = layout.topDoors.some((door) => spans(x, 94, door.x - 8, door.w + 16));
-        if (!topGap) drawGarageWallBlock(x, 0, 94, 60);
-        drawGarageWallBlock(x, layout.h - 60, 94, 60);
-      }
-      for (let y = 60; y < layout.h - 60; y += 88) {
-        const tankGap = spans(y, 86, layout.tankDoor.y - 8, layout.tankDoor.h + 16);
-        const upgradeGap = spans(y, 86, layout.upgradeDoor.y - 8, layout.upgradeDoor.h + 16);
-        if (!tankGap && !upgradeGap) drawGarageWallBlock(0, y, 60, 86);
-        const door = layout.playgroundDoor;
-        const above = Math.min(86, door.y - y);
-        const below = Math.max(y, door.y + door.h);
-        if (above > 0) drawGarageWallBlock(layout.w - 60, y, 60, above);
-        if (y + 86 > below) drawGarageWallBlock(layout.w - 60, below, 60, y + 86 - below);
-      }
+      ctx.fillStyle = "#314b59";
+      ctx.fillRect(0, 0, layout.w, 60); ctx.fillRect(0, layout.h - 60, layout.w, 60);
+      ctx.fillRect(0, 0, 60, layout.h); ctx.fillRect(layout.w - 60, 0, 60, layout.h);
+      ctx.fillStyle = "#4d6975";
+      ctx.fillRect(5, 5, layout.w - 10, 50); ctx.fillRect(5, layout.h - 55, layout.w - 10, 50);
+      ctx.fillRect(5, 5, 50, layout.h - 10); ctx.fillRect(layout.w - 55, 5, 50, layout.h - 10);
+      ctx.strokeStyle = "rgba(214,240,241,.2)"; ctx.lineWidth = 3;
+      ctx.strokeRect(9, 9, layout.w - 18, layout.h - 18);
     }
 
     function drawGarageFloor(layout) {
@@ -3103,7 +3116,7 @@
       const activeSlot = accountTankSlot(account), broken = game.garage.returnFromBattle && !tankSlotAvailable(activeSlot);
       if (tankSlotAvailable(activeSlot) || game.garage.returnFromBattle) {
         ctx.save();
-        if (game.garage.doorTransit) { ctx.beginPath(); ctx.rect(0, 45, layout.w, layout.h); ctx.clip(); }
+        if (game.garage.doorTransit) { ctx.beginPath(); ctx.rect(60, 60, layout.w - 120, layout.h - 120); ctx.clip(); }
         if (broken) drawBrokenExitTank(game.garage.x, game.garage.y, game.garage.angle);
         else drawTank(syncGarageTank(account, activeSlot));
         ctx.restore();
@@ -4418,7 +4431,7 @@
       if (move.x < .35 || !inLane) return false;
       if (playgroundEntranceOpen()) {
         if (game.playgroundDoorOpenDelay > 0 || tank.x < door.x + 14) return false;
-        enterPlaygroundLevel(0);
+        beginGarageDoorTransit("playground");
         return true;
       }
       if (!game.playgroundImpactArmed || tank.x < contact - 1) return false;
@@ -4437,25 +4450,20 @@
     function drawPlaygroundEntrance(door) {
       const { x, y, w, h } = door;
       const open = playgroundEntranceOpen(), hits = open ? 3 : game.playgroundHits;
+      drawInsetGarageDoor(door, true);
+      if (open) return;
       ctx.save();
-      ctx.fillStyle = "#263f4e"; ctx.fillRect(x - 4, y, w + 4, h);
-      ctx.fillStyle = "#96b2b8"; ctx.fillRect(x, y + 7, w, h - 14);
-      ctx.fillStyle = open ? "#09141c" : "#604c3d"; ctx.fillRect(x + 9, y + 15, w - 9, h - 30);
-      if (!open) {
-        ctx.fillStyle = "#a47e59";
-        for (let i = 0; i < 5; i++) ctx.fillRect(x + 11, y + 19 + i * 32, w - 11, 27);
-        ctx.strokeStyle = "#3e3028"; ctx.lineWidth = 3;
-        if (hits) {
-          ctx.beginPath(); ctx.moveTo(x + 12, y + 49); ctx.lineTo(x + 28, y + 70); ctx.lineTo(x + 17, y + 96); ctx.lineTo(x + 37, y + 122); ctx.stroke();
-        }
-        if (hits > 1) {
-          ctx.beginPath(); ctx.moveTo(x + 22, y + 84); ctx.lineTo(x + 45, y + 72); ctx.lineTo(x + 57, y + 47); ctx.moveTo(x + 37, y + 122); ctx.lineTo(x + 26, y + 150); ctx.stroke();
-        }
+      ctx.fillStyle = "#a47e59";
+      for (let i = 0; i < 5; i++) ctx.fillRect(x, y + 12 + i * 33, w - 7, 29);
+      ctx.strokeStyle = "#3e3028"; ctx.lineWidth = 3;
+      if (hits) {
+        ctx.beginPath(); ctx.moveTo(x + 3, y + 49); ctx.lineTo(x + 24, y + 70);
+        ctx.lineTo(x + 13, y + 96); ctx.lineTo(x + 33, y + 122); ctx.stroke();
       }
-      ctx.translate(x - 26, y + h / 2); ctx.rotate(-Math.PI / 2);
-      ctx.fillStyle = "#203745"; roundRect(-83, -16, 166, 23, 4); ctx.fill();
-      ctx.fillStyle = "#fff7df"; ctx.textAlign = "center"; ctx.font = "900 17px system-ui";
-      ctx.fillText("PLAYGROUND", 0, 1);
+      if (hits > 1) {
+        ctx.beginPath(); ctx.moveTo(x + 18, y + 84); ctx.lineTo(x + 41, y + 72);
+        ctx.lineTo(x + 53, y + 47); ctx.moveTo(x + 33, y + 122); ctx.lineTo(x + 22, y + 150); ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -5013,12 +5021,11 @@
         return;
       }
       clearPlaygroundInput();
-      const layout = garageLayout(), door = layout.playgroundDoor;
-      Object.assign(game.garage, { x: door.x - 100, y: door.y + door.h / 2, angle: Math.PI, tank: null, returnDoor: null });
       game.playground = null;
       game.trackMarks = [];
       game.particles = [];
       showMainMenu();
+      placeGarageTankAtDoor("playground", true);
     });
 
     function playgroundView() {
@@ -6731,6 +6738,12 @@
       if (mode !== "blueRoom") spawnStartingHealthPickups();
       sanitizeSpawnLayout();
       if (mode === "single") setupPracticeDoor();
+      if (mode === "blueRoom") {
+        const player = game.tanks.find((tank) => tank.controller === "human");
+        game.entryDoor = { x: 36, y: clamp(player.y, 150, WORLD.h - 150), side: "left" };
+        player.x = -48; player.y = game.entryDoor.y; player.bodyAngle = player.turretAngle = 0;
+        game.blueRoom.entryTransit = { time: 0 };
+      }
 
       document.querySelectorAll(".controlZone").forEach((zone) => zone.classList.toggle("hidden", Number(zone.dataset.player) >= playerCount));
       updateControlNames();
@@ -8579,7 +8592,7 @@
     function updateBlueRoom(dt) {
       const room = game.blueRoom;
       if (!room) return;
-      if (room.phase === "countdown") {
+      if (room.phase === "countdown" && !room.entryTransit) {
         room.timer = Math.max(0, room.timer - dt);
         if (room.timer <= 0) {
           room.phase = "active";
@@ -8672,6 +8685,16 @@
 
     function updateHumanTank(tank, dt) {
       if (game.roundExit?.doorTransit?.id === tank.id) { tank.vx = 0; tank.vy = 0; return; }
+      if (game.mode === "blueRoom" && game.blueRoom?.entryTransit) {
+        const entry = game.blueRoom.entryTransit;
+        entry.time = Math.min(.85, entry.time + dt);
+        const progress = entry.time / .85, ease = progress * progress * (3 - 2 * progress);
+        tank.x = -48 + 168 * ease; tank.y = game.entryDoor.y;
+        tank.bodyAngle = tank.turretAngle = 0; tank.vx = tank.vy = 0;
+        tank.trackOffset = (tank.trackOffset + dt * 26) % 16;
+        if (progress >= 1) game.blueRoom.entryTransit = null;
+        return;
+      }
       const pad = input[tank.playerIndex];
       const keyboard = keyboardControl(tank.playerIndex);
       const move = Math.hypot(keyboard.move.x, keyboard.move.y) > 0 ? keyboard.move : pad.move;
@@ -8789,8 +8812,16 @@
 
     function updateBlueRoomAI(tank, dt) {
       const room = game.blueRoom;
+      if (game.roundExit) {
+        const dx = WORLD.w / 2 - tank.x, dy = WORLD.h / 2 - tank.y, distance = Math.hypot(dx, dy);
+        if (distance > 3) {
+          moveTank(tank, dx / distance * Math.min(1, distance / Math.max(1, tank.speed * dt)), dy / distance * Math.min(1, distance / Math.max(1, tank.speed * dt)), dt);
+        } else { tank.vx = 0; tank.vy = 0; }
+        tank.turretAngle = lerpAngle(tank.turretAngle, 0, Math.min(1, dt * 3));
+        return;
+      }
       const target = nearestEnemy(tank);
-      if (!room || room.phase !== "active" || !target) {
+      if (!room || room.entryTransit || room.phase !== "active" || !target) {
         tank.vx = 0;
         tank.vy = 0;
         return;
@@ -9095,7 +9126,7 @@
         const right = Math.max(...boxes.map((box) => box.x + box.w)) - tank.x;
         const top = Math.min(...boxes.map((box) => box.y)) - tank.y;
         const bottom = Math.max(...boxes.map((box) => box.y + box.h)) - tank.y;
-        const inPracticeDoor = game.mode === "single" && game.entryDoor?.side === "left" &&
+        const inPracticeDoor = ["single", "blueRoom"].includes(game.mode) && game.entryDoor?.side === "left" &&
           Math.abs(tank.y - game.entryDoor.y) <= Math.max(20, 60 - tank.r) &&
           (tank.controller === "human" || tank.capturedById);
         const vault = game.sideRoom;
@@ -10537,6 +10568,7 @@
     }
 
     function damageTank(tank, amount, kind = "") {
+      if (game.mode === "blueRoom" && game.roundExit && tank.aiRole === "blueRoomSubject") return false;
       if (amount > 0 && floatDodgeHit(tank, kind)) return false;
       if (amount > 0) tank.tookDamage = true;
       tank.hp -= amount;
@@ -11074,10 +11106,13 @@
       if (game.ended) return;
       if (game.mode === "blueRoom") {
         game.pendingWinCheck = false;
+        if (game.blueRoom?.outcome) return;
         const player = game.tanks.find((tank) => tank.controller === "human");
         const subject = game.tanks.find((tank) => tank.aiRole === "blueRoomSubject");
         if (!player || !subject || (player.alive && subject.alive)) return;
         const outcome = player.alive ? "player" : subject.alive ? "ai" : "draw";
+        game.blueRoom.outcome = outcome;
+        game.blueRoom.phase = "finished";
         const account = game.accounts[game.blueRoom?.accountId];
         if (account && game.blueRoom) {
           const progress = normalizeBlueRoomAI(account.blueRoomAI);
@@ -11207,7 +11242,7 @@
       game.pendingRoundEnd = null;
       try {
         if (roundEnd.reward > 0 && roundEnd.accountIds.length) awardAccountIds(roundEnd.accountIds, roundEnd.reward);
-        const won = roundEnd.flow === "next" || /victory|won|wins|reached|captured/i.test(roundEnd.title);
+        const won = game.mode === "blueRoom" ? game.blueRoom?.outcome === "player" : roundEnd.flow === "next" || /victory|won|wins|reached|captured/i.test(roundEnd.title);
         const baseIds = [...(roundEnd.goldenAccountIds || [])];
         if (won) for (const id of perfectGoldenWinners(game.tanks)) {
           if (!baseIds.includes(id) && roundEnd.accountIds?.includes(id)) baseIds.push(id);
@@ -11508,7 +11543,7 @@
       game.shake = 0;
       game.wrecks = [];
       game.pickups = [];
-      game.tanks = game.tanks.filter((tank) => tank.controller === "human" || (tank.optionalSecret && tank.alive) || (tank.capturedById &&
+      game.tanks = game.tanks.filter((tank) => tank.controller === "human" || (game.mode === "blueRoom" && tank.aiRole === "blueRoomSubject" && tank.alive) || (tank.optionalSecret && tank.alive) || (tank.capturedById &&
         game.tanks.some((owner) => owner.id === tank.capturedById && owner.alive && owner.electricCapturedId === tank.id)));
       for (const tank of game.tanks) {
         tank.laserSegments = [];
@@ -11536,7 +11571,7 @@
       updateGoldenButtons();
       updateCurrencyHud();
       renderGoldenStreak();
-      const won = flow === "next" || /victory|won|wins|reached|captured/i.test(title);
+      const won = game.mode === "blueRoom" ? game.blueRoom?.outcome === "player" : flow === "next" || /victory|won|wins|reached|captured/i.test(title);
       if (!won) {
         for (const account of game.activePlayers) account.goldenStreak = 0;
         saveAccounts();
@@ -11567,7 +11602,7 @@
     }
 
     function wreckReturnMove(tank, destination) {
-      const padding = 40;
+      const padding = game.mode === "blueRoom" ? 0 : 40;
       const walls = game.obstacles.filter((wall) => isSolidTankObstacle(wall) &&
         !battleDoorAllowsPassage({ x: destination.x - 20, y: destination.y - 20, w: 40, h: 40 }, wall))
         .map((wall) => { const b = obstacleBounds(wall); return { x: b.x - padding, y: b.y - padding, w: b.w + padding * 2, h: b.h + padding * 2 }; });
@@ -11633,12 +11668,12 @@
           moveTank(tank, move.x, move.y, dt);
           tank.speed = originalSpeed;
         }
-        const atDoor = game.mode === "single" && exit.door.side === "left"
+        const atDoor = ["single", "blueRoom"].includes(game.mode) && exit.door.side === "left"
           ? tank.x <= exit.door.x + 10 && Math.abs(tank.y - exit.door.y) <= Math.max(20, 60 - tank.r)
           : exit.door.side === "landing" ? Math.abs(tank.x - exit.door.x) < 38 && Math.abs(tank.y - exit.door.y) < 25
           : Math.hypot(tank.x - exit.door.x, tank.y - exit.door.y) < 68;
         if (tank.controller === "human" && exit.time > 1.5 && atDoor) {
-          if ((game.mode === "single" && exit.door.side === "left") || exit.door.side === "landing") {
+          if ((["single", "blueRoom"].includes(game.mode) && exit.door.side === "left") || exit.door.side === "landing") {
             exit.doorTransit = { id: tank.id, time: 0, startX: tank.x, startY: tank.y, startAngle: tank.bodyAngle,
               landing: exit.door.side === "landing" };
             input[tank.playerIndex].move = { x: 0, y: 0 }; input[tank.playerIndex].firing = false;
@@ -11659,8 +11694,9 @@
 
     function finishRoundReturn(tank) {
       const practice = game.mode === "single";
+      const returnKind = game.mode === "blueRoom" ? "blueRoom" : game.mode === "siege" ? "siege" : "arena";
       if (tank.carriedTank?.alive) storeCapturedTank(tank);
-      placeGarageTankAtDoor(game.mode === "siege" ? "siege" : "arena");
+      placeGarageTankAtDoor(returnKind);
       game.garage.bullets = [];
       game.garage.selectedPad = tank.tankSlotIndex;
       game.garage.accountId = tank.accountId;
@@ -11670,12 +11706,7 @@
       game.garage.returnFromBattle = !tank.alive && !tankSlotAvailable(accountTankSlot(account, tank.tankSlotIndex));
       game.garage.tank = null;
       showMainMenu();
-      if (practice) {
-        const layout = garageLayout(), door = layout.arenaDoor;
-        game.garage.x = door.x + door.w / 2; game.garage.y = -32; game.garage.angle = Math.PI / 2;
-        game.garage.doorTransit = { direction: "out", time: 0, startRatio: game.garage.x / layout.w,
-          startY: -32, startAngle: Math.PI / 2, accountId: tank.accountId };
-      }
+      if (practice || returnKind === "blueRoom" || returnKind === "siege") beginGarageDoorTransit(returnKind, "out");
     }
 
     function updateCombatButtons() {
@@ -11954,6 +11985,9 @@
       if (game.mode === "siege") drawSiegeEffects();
       for (const tank of game.tanks) if (tank.alive && !tank.capturedById) {
         ctx.save();
+        if (game.mode === "blueRoom" && game.blueRoom?.entryTransit && tank.controller === "human") {
+          ctx.beginPath(); ctx.rect(48, 0, WORLD.w, WORLD.h); ctx.clip();
+        }
         if (game.roundExit?.doorTransit?.id === tank.id) {
           if (game.roundExit.doorTransit.landing) ctx.globalAlpha *= 1 - game.roundExit.doorTransit.time / .85;
           else { ctx.beginPath(); ctx.rect(20, 0, WORLD.w, WORLD.h); ctx.clip(); }
@@ -11984,7 +12018,7 @@
     function drawBattleDoor() {
       const door = game.entryDoor;
       if (door.side === "landing") return;
-      if (game.mode === "single" && door.side === "left") {
+      if (["single", "blueRoom"].includes(game.mode) && door.side === "left") {
         ctx.save();
         ctx.translate(-3, door.y + 68);
         ctx.rotate(-Math.PI / 2);
