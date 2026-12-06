@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.05.4">
+  <meta name="tank-clash-build" content="2026.12.05.5">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1673,7 +1673,7 @@
       <button id="soundToggle" class="smallButton" type="button">Sound On</button>
       <button id="installApp" class="smallButton" type="button" hidden>Install App</button>
       <button id="checkUpdates" class="smallButton" type="button">Check for Updates</button>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.4</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.05.5</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -1844,7 +1844,7 @@
         <div class="upgradeRow">
           <div>
             <strong>Reload Speed</strong>
-            <span id="reloadUpgradeText">Level 0 - Cannon reloads faster.</span>
+            <span id="reloadUpgradeText">Level 0 - Cannon and rockets reload faster.</span>
           </div>
           <button class="smallButton" data-upgrade="reload" id="reloadUpgradeButton">Buy</button>
         </div>
@@ -1916,7 +1916,7 @@
             <strong>Repair Drone</strong>
             <span id="repairDroneUpgradeText">Level 0/3 - A hovering service drone slowly repairs your tank while you are stopped.</span>
           </div>
-          <button class="smallButton" data-upgrade="repairDrone" id="repairDroneUpgradeButton">Buy 10000</button>
+          <button class="smallButton" data-upgrade="repairDrone" id="repairDroneUpgradeButton">Buy 500</button>
         </div>
       </div>
       <div class="menuButtons">
@@ -2696,6 +2696,7 @@
       const tankClass = buildTankClass(slot.tankBay);
       const upgrades = slot.upgrades || account.upgrades || {};
       const armorLevel = upgrades.armor || 0;
+      const reloadScale = 1 - clamp(Math.floor(Number(upgrades.reload) || 0), 0, 3) * .12;
       const maxHp = HULL_DAMAGE * 3 + armorLevel * HULL_DAMAGE + tankClass.hpBonus;
       const radius = 25;
       return {
@@ -2705,7 +2706,9 @@
         hp: maxHp, maxHp, r: radius, speed: tankClass.speed + (upgrades.speed || 0) * 20,
         bulletSpeed: tankClass.bulletSpeed || (ORIGINAL_SHELL_SPEED + (upgrades.bulletSpeed || 0) * 55),
         bulletDamage: HULL_DAMAGE + (upgrades.damage || 0) * 8 + tankClass.damageBonus,
-        reloadTime: tankClass.reloadTime || Math.max(.34, ORIGINAL_RELOAD_TIME - (upgrades.reload || 0) * .055 - tankClass.reloadBonus),
+        reloadTime: tankClass.reloadTime ? tankClass.reloadTime * reloadScale : Math.max(.34, ORIGINAL_RELOAD_TIME - (upgrades.reload || 0) * .055 - tankClass.reloadBonus),
+        launcherReloadTime: 8.5 * reloadScale,
+        rocketReloadTime: 4.2 * reloadScale,
         shellCount: tankClass.shellCount || 1, shellRadius: tankClass.shellRadius || 7,
         laserGun: !!tankClass.laserGun, cannonGun: !!tankClass.cannonGun, rocketPod: !!tankClass.rocketPod,
         trackingRockets: !!upgrades.trackingRockets, waterGlide: !!tankClass.waterGlide, floatDodge: !!tankClass.floatDodge,
@@ -6339,7 +6342,7 @@
       if (type === "barricade") return level > 0 ? null : 1000;
       if (type === "mineDestroyer") return level > 0 ? null : 1500;
       if (type === "paint") return level > 0 ? null : 500;
-      if (type === "repairDrone") return [10000, 15000, 20000][level] ?? null;
+      if (type === "repairDrone") return [500, 1000, 1500][level] ?? null;
       if (type === "reload") return [25, 45, 75][level] ?? null;
       if (type === "speed") return [30, 55, 85, 125][level] ?? null;
       if (type === "bulletSpeed") return [20, 35, 55][level] ?? null;
@@ -6370,7 +6373,7 @@
       damageUpgradeText.textContent = `Level ${game.upgrades.damage}/3 - Shell damage +${game.upgrades.damage * 8}.`;
       armorUpgradeText.textContent = `Level ${game.upgrades.armor}/7 - +${game.upgrades.armor} hull hit${game.upgrades.armor === 1 ? "" : "s"}, with extra armor plates.`;
       rocketUpgradeText.textContent = game.upgrades.rocket ? "Equipped - Adds a slow side rocket launcher." : "Locked - Adds a slow-loading side rocket.";
-      reloadUpgradeText.textContent = `Level ${game.upgrades.reload}/3 - Cannon reload ${game.upgrades.reload * 12}% faster.`;
+      reloadUpgradeText.textContent = `Level ${game.upgrades.reload}/3 - Cannon and rocket reload times ${game.upgrades.reload * 12}% shorter.`;
       speedUpgradeText.textContent = `Level ${game.upgrades.speed}/4 - Tank speed +${game.upgrades.speed * 20}.`;
       bulletSpeedUpgradeText.textContent = `Level ${game.upgrades.bulletSpeed}/3 - Shell speed +${game.upgrades.bulletSpeed * 55}.`;
       airstrikeUpgradeText.textContent = game.upgrades.airstrike ? "Equipped - One huge missile strike per battle." : "Locked - Once per battle map missile.";
@@ -7054,7 +7057,7 @@
         gunStyle: config.gunStyle || (config.tankStyle === "twin" ? "double" : "standard"),
         visualScale: config.visualScale || 1,
         rocketReload: 0,
-        rocketReloadTime: 4.2,
+        rocketReloadTime: config.rocketReloadTime || 4.2,
         trackOffset: 0,
         aiThink: 0,
         aiMove: { x: 0, y: 0 },
