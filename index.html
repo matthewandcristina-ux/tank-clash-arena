@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.07.1">
+  <meta name="tank-clash-build" content="2026.12.07.2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1719,7 +1719,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.1</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.2</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -3145,6 +3145,8 @@
 
     function drawGarage() {
       const layout = garageLayout();
+      const transit = game.garage.doorTransit;
+      const transitDoor = transit && garageDoorFor(transit.kind || "arena", layout);
       const camera = game.garage.camera = makeGarageCamera(layout);
       const account = garageAccount();
       ctx.fillStyle = "#172432"; ctx.fillRect(0, 0, innerWidth, innerHeight);
@@ -3193,7 +3195,7 @@
       const activeSlot = accountTankSlot(account), broken = game.garage.returnFromBattle && !tankSlotAvailable(activeSlot);
       if (tankSlotAvailable(activeSlot) || game.garage.returnFromBattle) {
         ctx.save();
-        if (game.garage.doorTransit) clipGarageDoorTransit(layout, garageDoorFor(game.garage.doorTransit.kind || "arena", layout));
+        if (transitDoor) clipGarageDoorTransit(layout, transitDoor);
         if (broken) drawBrokenExitTank(game.garage.x, game.garage.y, game.garage.angle);
         else drawTank(syncGarageTank(account, activeSlot));
         ctx.restore();
@@ -11789,8 +11791,8 @@
     }
 
     function finishRoundReturn(tank) {
-      const practice = game.mode === "single";
-      const returnKind = game.mode === "blueRoom" ? "blueRoom" : game.mode === "siege" ? "siege" : "arena";
+      const returnKind = game.mode === "blueRoom" ? "blueRoom" : game.mode === "siege" ? "siege" :
+        game.garage.returnDoor === "all" ? "all" : "arena";
       if (tank.carriedTank?.alive) storeCapturedTank(tank);
       placeGarageTankAtDoor(returnKind);
       game.garage.bullets = [];
@@ -11802,7 +11804,7 @@
       game.garage.returnFromBattle = !tank.alive && !tankSlotAvailable(accountTankSlot(account, tank.tankSlotIndex));
       game.garage.tank = null;
       showMainMenu();
-      if (practice || returnKind === "blueRoom" || returnKind === "siege") beginGarageDoorTransit(returnKind, "out");
+      beginGarageDoorTransit(returnKind, "out");
     }
 
     function updateCombatButtons() {
@@ -12082,11 +12084,10 @@
       for (const tank of game.tanks) if (tank.alive && !tank.capturedById) {
         ctx.save();
         if (game.mode === "blueRoom" && game.blueRoom?.entryTransit && tank.controller === "human") {
-          ctx.beginPath(); ctx.rect(48, 0, WORLD.w, WORLD.h); ctx.clip();
+          clipBattleDoorTransit(game.entryDoor);
         }
         if (game.roundExit?.doorTransit?.id === tank.id) {
-          if (game.roundExit.doorTransit.landing) ctx.globalAlpha *= 1 - game.roundExit.doorTransit.time / .85;
-          else { ctx.beginPath(); ctx.rect(20, 0, WORLD.w, WORLD.h); ctx.clip(); }
+          clipBattleDoorTransit(game.roundExit.door, game.roundExit.doorTransit.time);
         }
         drawTank(tank);
         ctx.restore();
@@ -12095,8 +12096,7 @@
       if (game.roundExit) for (const tank of game.tanks) if (tank.controller === "human" && !tank.alive) {
         ctx.save();
         if (game.roundExit.doorTransit?.id === tank.id) {
-          if (game.roundExit.doorTransit.landing) ctx.globalAlpha *= 1 - game.roundExit.doorTransit.time / .85;
-          else { ctx.beginPath(); ctx.rect(20, 0, WORLD.w, WORLD.h); ctx.clip(); }
+          clipBattleDoorTransit(game.roundExit.door, game.roundExit.doorTransit.time);
         }
         drawBrokenExitTank(tank.x, tank.y, tank.bodyAngle);
         ctx.restore();
@@ -12111,15 +12111,41 @@
       drawSandstorm(camera, viewport);
     }
 
+    function withBattleDoorArch(door, render) {
+      ctx.save();
+      ctx.translate(-3, door.y + 68);
+      ctx.rotate(-Math.PI / 2);
+      render(game.mode === "blueRoom" ? 51 : 45);
+      ctx.restore();
+    }
+
+    function traceLandingHatch(x, y, inner) {
+      if (inner) ctx.roundRect(x - 62, y - 41, 124, 82, 5);
+      else ctx.roundRect(x - 68, y - 47, 136, 94, 8);
+    }
+
+    function clipBattleDoorTransit(door, time = 0) {
+      ctx.beginPath();
+      if (door.side === "landing") {
+        // Keep the hatch rim in front of the tank as it enters the dark interior.
+        ctx.rect(0, 0, WORLD.w, WORLD.h);
+        traceLandingHatch(door.x, door.y, false);
+        traceLandingHatch(door.x, door.y, true);
+        ctx.clip("evenodd");
+        ctx.globalAlpha *= 1 - clamp((time - .35) / .5, 0, 1);
+      } else {
+        withBattleDoorArch(door, (depth) => traceDoorArch(0, 0, 136, depth, 10));
+        const edge = game.mode === "blueRoom" ? 48 : 42;
+        ctx.rect(edge, 0, WORLD.w - edge, WORLD.h);
+        ctx.clip();
+      }
+    }
+
     function drawBattleDoor() {
       const door = game.entryDoor;
       if (door.side === "landing") return;
       if (["single", "blueRoom"].includes(game.mode) && door.side === "left") {
-        ctx.save();
-        ctx.translate(-3, door.y + 68);
-        ctx.rotate(-Math.PI / 2);
-        drawPracticeDoor(0, 0, 136, 45);
-        ctx.restore();
+        withBattleDoorArch(door, (depth) => drawPracticeDoor(0, 0, 136, depth));
         return;
       }
       if (door.side === "left") {
@@ -12601,10 +12627,11 @@
         ctx.lineTo(x, wall.y + 108 - doorOpen * 112);
         ctx.stroke();
       }
+      const hatchX = wall.x + wall.w / 2, hatchY = wall.y + wall.h - 67;
       ctx.fillStyle = "#1d2b3a";
-      roundRect(wall.x + wall.w / 2 - 68, wall.y + wall.h - 114, 136, 94, 8); ctx.fill();
+      ctx.beginPath(); traceLandingHatch(hatchX, hatchY, false); ctx.fill();
       ctx.fillStyle = "#020609";
-      roundRect(wall.x + wall.w / 2 - 62, wall.y + wall.h - 108, 124, 82, 5); ctx.fill();
+      ctx.beginPath(); traceLandingHatch(hatchX, hatchY, true); ctx.fill();
       ctx.restore();
     }
 
