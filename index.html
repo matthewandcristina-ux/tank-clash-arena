@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.07.2">
+  <meta name="tank-clash-build" content="2026.12.07.3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -336,110 +336,48 @@
       background: rgba(255, 247, 223, .82);
     }
 
-    .tankBayWorkbench {
+    #tankBayMenu { padding: 0; background: #cce6bb; }
+    .tankBayFull {
+      width: 100%; height: 100%;
       display: grid;
-      gap: 10px;
-      margin-top: 16px;
-      touch-action: pan-y;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      overflow: hidden;
     }
-
-    .tankSlots {
+    .tankBayHeader {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 14px;
-      text-align: left;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px 12px;
+      padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left));
+      background: #e8f1e6;
+      border-bottom: 2px solid #385664;
+    }
+    .tankBayHeader h1 { margin: 0; font-size: 1.4rem; text-transform: uppercase; }
+    .tankBayHeader .accountTabs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; margin: 0; gap: 6px; }
+    .tankBayHeader .accountTabs button { min-width: 0; min-height: 34px; padding: 5px 10px; font-size: .75rem; overflow-wrap: anywhere; }
+    .bayTankCanvas { display: block; width: 100%; height: 100%; min-height: 0; touch-action: none; }
+    #tankBayMenu .paintBay { border: 0; border-radius: 0; padding: 6px 10px max(8px, env(safe-area-inset-bottom)); }
+    #tankBayMenu .paintNozzles { display: flex; flex-wrap: wrap; }
+    #tankBayMenu .paintPartButton { width: auto; min-width: 36px; }
+    #tankBayMenu .paintSwatch { width: 23px; height: 23px; }
+    @media (max-width: 480px) {
+      #tankBayMenu .paintBay { grid-template-columns: 1fr; gap: 5px; }
+      #tankBayMenu .paintNozzles { justify-content: center; }
     }
 
-    .tankSlotCard {
-      display: grid;
-      align-content: start;
-      gap: 7px;
-      min-width: 0;
-      padding: 9px;
-      border: 2px solid rgba(20, 33, 61, .58);
-      border-radius: 8px;
-      background: rgba(255,255,255,.62);
+    .tankBayStage { position: relative; min-height: 0; }
+    #bayEquipButton {
+      position: absolute;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: calc(100% - 28px);
+      min-height: 42px;
+      padding: 8px 16px;
+      font-size: .9rem;
     }
 
-    .tankSlotCard.active {
-      border-color: #2d6cdf;
-      background: rgba(46,196,182,.2);
-    }
-
-    .tankSlotCard.training {
-      border-color: #ef476f;
-    }
-
-    .tankSlotName {
-      font-weight: 900;
-      line-height: 1.1;
-    }
-
-    .tankSlotPreview {
-      display: block;
-      width: 100%;
-      height: 76px;
-      border-radius: 6px;
-      background: rgba(156, 227, 125, .22);
-    }
-
-    .tankSlotStatus {
-      min-height: 2.3em;
-      color: #49657c;
-      font-size: .76rem;
-      font-weight: 800;
-      line-height: 1.2;
-    }
-
-    .tankSlotCard .smallButton {
-      min-height: 36px;
-      padding: 6px;
-      font-size: .72rem;
-      box-shadow: 0 4px 0 #17489e;
-    }
-
-    .tankSlotCard .smallButton.alt {
-      box-shadow: 0 4px 0 rgba(20,33,61,.45);
-    }
-
-    .trainingTrampoline {
-      height: 8px;
-      margin: 2px 8px 0;
-      border: 2px solid #9c1d36;
-      border-radius: 50%;
-      background: #ef476f;
-      box-shadow: 0 3px 0 #7e1a2d;
-      animation: trampolinePulse .48s ease-in-out infinite alternate;
-    }
-
-    @keyframes trampolinePulse {
-      from { transform: scaleX(.78); }
-      to { transform: scaleX(1); }
-    }
-
-    @media (max-width: 520px) {
-      .tankSlots { grid-template-columns: 1fr; }
-      .tankSlotCard { grid-template-columns: 1fr 1fr; align-items: center; }
-      .tankSlotStatus { min-height: 0; }
-    }
-
-    .bayTankCanvas {
-      width: min(100%, 760px);
-      height: auto;
-      justify-self: center;
-      border: 3px solid rgba(20, 33, 61, .72);
-      border-radius: 8px;
-      background: rgba(255, 247, 223, .55);
-      box-shadow: inset 0 0 0 8px rgba(255,255,255,.22), 0 8px 0 rgba(20,33,61,.12);
-      touch-action: none;
-    }
-
-    #tankBayMenu .tagline {
-      display: none;
-    }
-
-    #bayEquipButton,
     #mineDropperBayButton {
       display: none;
     }
@@ -1719,7 +1657,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.2</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.3</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -1972,13 +1910,12 @@
   </div>
 
   <div id="tankBayMenu" class="screen">
-    <section class="menuPanel">
-      <h1 class="brand">Tank Bay</h1>
-      <p class="tagline">Pick a selected account, then build that player's tank from tracks, guns, and rear gear.</p>
-      <div class="accountTabs" id="tankBayAccountTabs"></div>
-      <p class="upgradeBucks" id="tankBayBucksText">Steel Bucks: 0</p>
-      <div class="tankSlots" id="tankSlots" aria-label="Tank slots"></div>
-      <div class="tankBayWorkbench">
+    <section class="tankBayFull" aria-labelledby="tankBayTitle">
+      <header class="tankBayHeader">
+        <h1 id="tankBayTitle">Tank Bay</h1>
+        <button class="smallButton alt" data-action="backMain" type="button">Back</button>
+        <div class="accountTabs" id="tankBayAccountTabs"></div>
+      </header>
         <div class="bayStrip" data-part-type="gun">
           <button class="partArrow" data-cycle-part="gun" data-dir="-1" type="button">‹</button>
           <div>
@@ -1987,7 +1924,10 @@
           </div>
           <button class="partArrow" data-cycle-part="gun" data-dir="1" type="button">›</button>
         </div>
-        <canvas class="bayTankCanvas" id="bayTankCanvas" width="760" height="520"></canvas>
+        <div class="tankBayStage">
+          <canvas class="bayTankCanvas" id="bayTankCanvas" width="760" height="520" aria-label="Tank preview"></canvas>
+          <button class="smallButton hidden" id="bayEquipButton" type="button">Equip</button>
+        </div>
         <div class="paintBay hidden" id="paintBay" aria-label="Tank paint booth">
           <div class="paintNozzles">
             <button class="paintPartButton active" type="button" data-paint-part="top">Top</button>
@@ -2020,12 +1960,7 @@
           </div>
           <button class="partArrow" data-cycle-part="utility" data-dir="1" type="button">›</button>
         </div>
-        <button class="bigButton" id="bayEquipButton" type="button">Equip</button>
         <button class="smallButton" id="mineDropperBayButton" type="button">Mine Dropper</button>
-      </div>
-      <div class="menuButtons">
-        <button class="smallButton alt" data-action="backMain">Back</button>
-      </div>
     </section>
   </div>
 
@@ -2139,7 +2074,6 @@
     const multiMenu = document.getElementById("multiMenu");
     const upgradeMenu = document.getElementById("upgradeMenu");
     const tankBayMenu = document.getElementById("tankBayMenu");
-    const tankSlots = document.getElementById("tankSlots");
     const touchLayer = document.getElementById("touchLayer");
     const hud = document.getElementById("hud");
     const hudMode = document.getElementById("hudMode");
@@ -2210,7 +2144,6 @@
     const repairDroneUpgradeText = document.getElementById("repairDroneUpgradeText");
     const repairDroneUpgradeButton = document.getElementById("repairDroneUpgradeButton");
     const upgradeBucksText = document.getElementById("upgradeBucksText");
-    const tankBayBucksText = document.getElementById("tankBayBucksText");
     const bayTankCanvas = document.getElementById("bayTankCanvas");
     const bayEquipButton = document.getElementById("bayEquipButton");
     const mineDropperBayButton = document.getElementById("mineDropperBayButton");
@@ -2380,6 +2313,7 @@
         fitPlaygroundRoom(game.playground);
         updatePlaygroundDevices(game.playground, 0);
       }
+      if (tankBayMenu.classList.contains("active")) drawTankPreview(bayTankCanvas, previewTankClass());
     }
 
     addEventListener("resize", resize);
@@ -2403,6 +2337,7 @@
       multiMenu.classList.toggle("active", screen === "multi");
       upgradeMenu.classList.toggle("active", screen === "upgrades");
       tankBayMenu.classList.toggle("active", screen === "tankBay");
+      if (screen !== "tankBay") game.bayTransition = null;
       airUi.classList.toggle("active", screen === "air");
       for (const [name, element] of Object.entries(playgroundScreens)) element.classList.toggle("active", screen === name);
       hud.classList.toggle("active", screen === "game");
@@ -3464,16 +3399,6 @@
     });
 
     document.body.addEventListener("click", (e) => {
-      const button = e.target.closest("[data-tank-slot-action]");
-      if (!button) return;
-      const index = Number(button.dataset.tankSlot);
-      if (button.dataset.tankSlotAction === "buyTank") buyTankInSlot(index);
-      if (button.dataset.tankSlotAction === "use") useTankSlot(index);
-      if (button.dataset.tankSlotAction === "repair") repairTankSlot(index);
-      if (button.dataset.tankSlotAction === "train") startOrSkipAccuracyTraining(index);
-    });
-
-    document.body.addEventListener("click", (e) => {
       const partButton = e.target.closest("button");
       const partType = partButton?.dataset.partType;
       const partId = partButton?.dataset.part;
@@ -3502,15 +3427,11 @@
       const dx = e.clientX - bayCanvasSwipe.x;
       const dy = e.clientY - bayCanvasSwipe.y;
       const rect = bayTankCanvas.getBoundingClientRect();
-      const nx = (bayCanvasSwipe.x - rect.left) / rect.width;
-      const ny = (bayCanvasSwipe.y - rect.top) / rect.height;
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && ny > .82) {
-        buyOrSelectPart();
-        bayCanvasSwipe = null;
-        return;
-      }
       if (Math.abs(dx) > 34 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-        const partType = bayCanvasPartType(nx, ny);
+        const view = bayPreviewViewport(rect);
+        const x = (bayCanvasSwipe.x - rect.left) / view.scale - view.width / 2;
+        const y = (bayCanvasSwipe.y - rect.top) / view.scale - view.centerY;
+        const partType = bayCanvasPartType(x, y);
         const dir = dx < 0 ? 1 : -1;
         cycleBayPart(partType, dir);
       }
@@ -3518,9 +3439,9 @@
     });
     bayTankCanvas.addEventListener("pointercancel", () => bayCanvasSwipe = null);
 
-    function bayCanvasPartType(nx, ny) {
-      if (ny < .43) return "gun";
-      if (ny < .68) return "armor";
+    function bayCanvasPartType(x, y) {
+      if (y < -12 || (x >= -49 && y < (x > 49 ? 33 : 43))) return "gun";
+      if (y < 70) return "armor";
       return "tracks";
     }
 
@@ -3662,6 +3583,7 @@
     document.body.addEventListener("click", (e) => {
       const shopAccountId = e.target.closest("button")?.dataset.shopAccount;
       if (shopAccountId === undefined) return;
+      game.bayTransition = null;
       game.shopAccountId = Number(shopAccountId);
       syncShopAccount();
       renderUpgradeMenu();
@@ -6145,14 +6067,11 @@
     function renderTankBay() {
       syncShopAccount();
       renderAccountTabs(tankBayAccountTabs);
-      const account = activeShopAccount();
-      tankBayBucksText.textContent = `${account.name} Steel Bucks: ${game.steelBucks}`;
-      renderTankSlots(account);
       updateBayPartText();
-      drawTankPreview(bayTankCanvas, previewTankClass());
       updateBayEquipButton();
       updateMineDropperBayButton();
       renderPaintBay();
+      drawTankPreview(bayTankCanvas, previewTankClass());
     }
 
     function tankPurchaseCost(index) {
@@ -6162,89 +6081,6 @@
     function formatRemainingTime(until) {
       const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
       return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    }
-
-    function renderTankSlots(account = activeShopAccount()) {
-      tankSlots.innerHTML = account.tankSlots.map((slot, index) => {
-        settleTankSlot(account, slot);
-        const selected = account.activeTankSlot === index;
-        if (!slot.tankOwned) {
-          const cost = tankPurchaseCost(index);
-          const canAfford = Number(account.steelBucks) >= cost;
-          return `<div class="tankSlotCard locked">
-            <strong class="tankSlotName">Tank ${index + 1}</strong>
-            <span class="tankSlotStatus">${canAfford ? "Empty tank slot" : `Need ${cost} Steel Bucks`}</span>
-            <button class="smallButton" type="button" data-tank-slot-action="buyTank" data-tank-slot="${index}" ${!canAfford ? "disabled" : ""}>Buy Tank ${cost}</button>
-          </div>`;
-        }
-        const broken = slot.repairPending || slot.wreckedUntil > Date.now();
-        const timer = slot.repairPending ? "Return wreck to garage pad" : slot.wreckedUntil > Date.now() ? `Repair in ${formatRemainingTime(slot.wreckedUntil)}` : "Ready";
-        const training = slot.trainingUntil > Date.now();
-        const status = broken
-          ? `${timer}${account.goldenBullets ? " - Golden Bullet repairs now" : ""}`
-          : "Ready";
-        const action = training
-          ? `<span class="tankSlotStatus">Training - unavailable in battle</span>`
-          : broken
-          ? `<button class="smallButton alt" type="button" data-tank-slot-action="repair" data-tank-slot="${index}" ${account.goldenBullets < 1 ? "disabled" : ""}>Repair: 1 Golden</button>`
-          : `<button class="smallButton" type="button" data-tank-slot-action="use" data-tank-slot="${index}" ${selected ? "disabled" : ""}>${selected ? "In Use" : "Use"}</button>`;
-        const trainText = training
-          ? `Skip: ${slot.trainingLevel} Golden`
-          : slot.accuracyTraining >= 3
-            ? "Fully Trained"
-            : `Train ${slot.accuracyTraining + 1}: ${slot.accuracyTraining + 1} min`;
-        const trainDisabled = broken || slot.accuracyTraining >= 3 || (training && account.goldenBullets < slot.trainingLevel);
-        return `<div class="tankSlotCard${selected ? " active" : ""}${training ? " training" : ""}">
-          <canvas class="tankSlotPreview" width="180" height="90" data-tank-slot-preview="${index}" aria-label="${training ? `Tank ${index + 1} training` : `Tank ${index + 1} preview`}"></canvas>
-          <strong class="tankSlotName">Tank ${index + 1}</strong>
-          <span class="tankSlotStatus" data-tank-slot-clock="${index}" data-clock-kind="training">Accuracy ${slot.accuracyTraining} of 3${training ? ` - Training ${slot.trainingLevel}: ${formatRemainingTime(slot.trainingUntil)}` : ""}</span>
-          <button class="smallButton" type="button" data-tank-slot-action="train" data-tank-slot="${index}" ${trainDisabled ? "disabled" : ""}>${trainText}</button>
-          <span class="tankSlotStatus" data-tank-slot-clock="${index}" data-clock-kind="repair">${status}</span>
-          ${action}
-        </div>`;
-      }).join("");
-      tankSlots.querySelectorAll("canvas[data-tank-slot-preview]").forEach((canvasEl) => {
-        const slot = account.tankSlots[Number(canvasEl.dataset.tankSlotPreview)];
-        drawTankPreview(canvasEl, buildTankClass(slot.tankBay), slot);
-        drawTankSlotCondition(canvasEl, slot);
-      });
-    }
-
-    function drawTankSlotCondition(canvasEl, slot) {
-      const pctx = canvasEl.getContext("2d");
-      pctx.save();
-      if (slot.repairPending || slot.wreckedUntil > Date.now()) {
-        pctx.fillStyle = "rgba(20,33,61,.28)";
-        pctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
-        pctx.fillStyle = "#172033";
-        for (const [x, y] of [[82, 40], [94, 49], [103, 39]]) {
-          pctx.beginPath();
-          pctx.arc(x, y, 2.5, 0, Math.PI * 2);
-          pctx.fill();
-        }
-        pctx.strokeStyle = "#8d99a6";
-        pctx.lineWidth = 5;
-        pctx.lineCap = "round";
-        pctx.beginPath();
-        pctx.moveTo(25, 20); pctx.lineTo(48, 35); pctx.lineTo(62, 35);
-        pctx.moveTo(155, 20); pctx.lineTo(132, 35); pctx.lineTo(118, 35);
-        pctx.stroke();
-        pctx.strokeStyle = "#455665";
-        pctx.lineWidth = 2;
-        pctx.beginPath();
-        pctx.moveTo(25, 20); pctx.lineTo(36, 28); pctx.lineTo(31, 32);
-        pctx.moveTo(155, 20); pctx.lineTo(144, 28); pctx.lineTo(149, 32);
-        pctx.stroke();
-        pctx.strokeStyle = "#69e7ff";
-        pctx.lineWidth = 2;
-        pctx.shadowColor = "#69e7ff";
-        pctx.shadowBlur = 8;
-        pctx.beginPath();
-        pctx.moveTo(52, 31); pctx.lineTo(58, 26); pctx.lineTo(62, 32); pctx.lineTo(68, 27);
-        pctx.moveTo(128, 31); pctx.lineTo(122, 26); pctx.lineTo(118, 32); pctx.lineTo(112, 27);
-        pctx.stroke();
-      }
-      pctx.restore();
     }
 
     function buyTankInSlot(index) {
@@ -6316,29 +6152,8 @@
       }
       saveAccounts();
       syncShopAccount();
-      renderTankSlots(account);
       if (upgradeMenu.classList.contains("active")) renderUpgradeMenu();
       renderAccounts();
-    }
-
-    function updateTankSlotCountdowns(account) {
-      for (let index = 0; index < account.tankSlots.length; index++) {
-        const slot = account.tankSlots[index];
-        const trainingNode = tankSlots.querySelector(`[data-tank-slot-clock="${index}"][data-clock-kind="training"]`);
-        const repairNode = tankSlots.querySelector(`[data-tank-slot-clock="${index}"][data-clock-kind="repair"]`);
-        if (trainingNode) {
-          const training = slot.trainingUntil > Date.now();
-          const label = `Accuracy ${slot.accuracyTraining} of 3${training ? ` - Training ${slot.trainingLevel}: ${formatRemainingTime(slot.trainingUntil)}` : ""}`;
-          if (trainingNode.textContent !== label) trainingNode.textContent = label;
-        }
-        if (repairNode) {
-          const status = slot.repairPending ? "Return wreck to garage pad"
-            : slot.wreckedUntil > Date.now()
-            ? `Repair in ${formatRemainingTime(slot.wreckedUntil)}${account.goldenBullets ? " - Golden Bullet repairs now" : ""}`
-            : "Ready";
-          if (repairNode.textContent !== status) repairNode.textContent = status;
-        }
-      }
     }
 
     function updateTankSlotClocks(dt) {
@@ -6356,13 +6171,7 @@
         }
       }
       if (changed) saveAccounts();
-      if (tankBayMenu.classList.contains("active") && changed) {
-        const account = activeShopAccount();
-        renderTankSlots(account);
-        drawTankPreview(bayTankCanvas, previewTankClass());
-      } else if (tankBayMenu.classList.contains("active")) {
-        updateTankSlotCountdowns(activeShopAccount());
-      }
+      if (changed && tankBayMenu.classList.contains("active")) drawTankPreview(bayTankCanvas, previewTankClass());
       if (changed && upgradeMenu.classList.contains("active")) renderUpgradeMenu();
       if (garageUi.classList.contains("active")) {
         const second = Math.floor(Date.now() / 1000);
@@ -6477,6 +6286,7 @@
 
     function updateBayEquipButton() {
       const pending = pendingPreviewParts();
+      bayEquipButton.classList.toggle("hidden", !pending.length);
       if (!pending.length) {
         bayEquipButton.textContent = "Equipped";
         bayEquipButton.disabled = true;
@@ -14179,13 +13989,33 @@
       }
     }
 
+    function bayPreviewViewport(rect = bayTankCanvas.getBoundingClientRect()) {
+      const cssWidth = rect.width || 760;
+      const cssHeight = rect.height || 520;
+      const scale = Math.min(cssWidth / 390, cssHeight / 325);
+      const width = cssWidth / scale;
+      const height = cssHeight / scale;
+      return { cssWidth, cssHeight, width, height, scale, centerY: height / 2 - 40 };
+    }
+
     function drawTankPreview(canvasEl, tankClass, slot = null) {
       const pctx = canvasEl.getContext("2d");
-      pctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
       if (canvasEl === bayTankCanvas) {
-        drawBaySideTankPreview(pctx, canvasEl, tankClass);
+        if (!tankBayMenu.classList.contains("active")) return;
+        const view = bayPreviewViewport();
+        const dpr = Math.min(devicePixelRatio || 1, 2);
+        const width = Math.round(view.cssWidth * dpr);
+        const height = Math.round(view.cssHeight * dpr);
+        if (canvasEl.width !== width) canvasEl.width = width;
+        if (canvasEl.height !== height) canvasEl.height = height;
+        pctx.clearRect(0, 0, width, height);
+        pctx.save();
+        pctx.scale(width / view.width, height / view.height);
+        drawBaySideTankPreview(pctx, view, tankClass);
+        pctx.restore();
         return;
       }
+      pctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
       pctx.fillStyle = "rgba(156, 227, 125, .35)";
       pctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
       pctx.fillStyle = "rgba(20,33,61,.08)";
@@ -14344,7 +14174,6 @@
       } else {
         drawBaySideTank(pctx, canvasEl, tankClass, 0);
       }
-      drawBayLockAndAction(pctx, canvasEl);
     }
 
     function drawBayTransitionTank(pctx, canvasEl, transition, travel, eased) {
@@ -14360,7 +14189,7 @@
 
     function drawBaySideTank(pctx, canvasEl, tankClass, offsetX, onlyPart = "all") {
       pctx.save();
-      pctx.translate(canvasEl.width / 2 + offsetX, canvasEl.height / 2 + 34);
+      pctx.translate(canvasEl.width / 2 + offsetX, canvasEl.centerY ?? canvasEl.height / 2 + 34);
       const trackY = 70;
       const bodyStyle = tankClass.bodyStyle || tankClass.style;
       const bodyW = bodyStyle === "heavy" ? 250 : 220;
@@ -14528,42 +14357,6 @@
         }
       }
       pctx.restore();
-    }
-
-    function drawBayLockAndAction(pctx, canvasEl) {
-      const pending = firstPendingPreviewPart();
-      if (!pending) return;
-      const pendingParts = pendingPreviewParts();
-      const cost = pendingBuildCost();
-      const hasLocked = pendingParts.some((partInfo) => !game.tankBay.owned[partInfo.group][partInfo.id]);
-      if (hasLocked) {
-        pctx.save();
-        pctx.translate(canvasEl.width / 2, 78);
-        pctx.fillStyle = "rgba(20,33,61,.82)";
-        previewRoundRect(pctx, -25, -4, 50, 42, 9);
-        pctx.fill();
-        pctx.strokeStyle = "rgba(20,33,61,.82)";
-        pctx.lineWidth = 8;
-        pctx.beginPath();
-        pctx.arc(0, -6, 18, Math.PI, 0);
-        pctx.stroke();
-        pctx.fillStyle = "#fff7df";
-        pctx.beginPath();
-        pctx.arc(0, 16, 5, 0, Math.PI * 2);
-        pctx.fill();
-        pctx.restore();
-      }
-      const y = canvasEl.height - 72;
-      pctx.fillStyle = hasLocked ? "rgba(255,159,28,.94)" : "rgba(46,196,112,.92)";
-      pctx.strokeStyle = "rgba(20,33,61,.78)";
-      pctx.lineWidth = 5;
-      previewRoundRect(pctx, canvasEl.width / 2 - 145, y, 290, 52, 12);
-      pctx.fill();
-      pctx.stroke();
-      pctx.fillStyle = hasLocked ? "#14213d" : "#fff7df";
-      pctx.textAlign = "center";
-      pctx.font = "900 22px system-ui";
-      pctx.fillText(hasLocked ? `BUY ${cost} STEEL BUCKS` : "TAP TO EQUIP BUILD", canvasEl.width / 2, y + 34);
     }
 
     function drawBaySideTracks(pctx, y, heavy, baseColor = "#33415c") {
