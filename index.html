@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.07.3">
+  <meta name="tank-clash-build" content="2026.12.07.4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1657,7 +1657,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.3</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.4</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -1898,7 +1898,7 @@
         <div class="upgradeRow">
           <div>
             <strong>Repair Drone</strong>
-            <span id="repairDroneUpgradeText">Level 0/3 - A hovering service drone slowly repairs your tank while you are stopped.</span>
+            <span id="repairDroneUpgradeText">Level 0/7 - Repairs your tank while stopped.</span>
           </div>
           <button class="smallButton" data-upgrade="repairDrone" id="repairDroneUpgradeButton">Buy 2000</button>
         </div>
@@ -2180,6 +2180,10 @@
     const ELECTRIC_SPLIT_HALF_LENGTH = 32;
     const ELECTRIC_SPLIT_HALF_WIDTH = 11;
     const HULL_DAMAGE = 24;
+    const LIGHT_GUN_DAMAGE = 8;
+    const MULTI_SHELL_DAMAGE_SCALE = .55;
+    const REPAIR_DRONE_HITS_PER_SECOND = [0, .1, .5, .7, 1, 1.5, 2, 3];
+    const MAX_REPAIR_DRONE_LEVEL = REPAIR_DRONE_HITS_PER_SECOND.length - 1;
     const COLORS = {
       player: ["#2f6f54", "#9aa3ad", "#ff9f1c", "#8d41c7"],
       teamBlue: "#2d6cdf",
@@ -6216,12 +6220,10 @@
       });
     }
 
-    const bayPartOrder = {
-      gun: ["standard", "heavy", "double", "laser", "cannon", "himars"],
-      armor: ["standard", "extra", "shrink"],
-      tracks: ["heavy", "standard", "wheels", "hover", "float", "electric"],
-      utility: ["none", "mineDropper", "mineDestroyer"]
-    };
+    const bayPartOrder = Object.fromEntries(["gun", "armor", "tracks", "utility"].map((type) => {
+      const parts = tankParts[partGroup(type)];
+      return [type, Object.keys(parts).sort((a, b) => parts[b].cost - parts[a].cost)];
+    }));
 
     const bayPartDescriptions = {
       gun: {
@@ -6378,12 +6380,30 @@
       if (type === "barricade") return level > 0 ? null : 1000;
       if (type === "mineDestroyer") return level > 0 ? null : 1500;
       if (type === "paint") return level > 0 ? null : 500;
-      if (type === "repairDrone") return [2000, 1000, 1500][level] ?? null;
+      if (type === "repairDrone") return level >= MAX_REPAIR_DRONE_LEVEL ? null : 2000 + level * 500;
       if (type === "reload") return [25, 45, 75][level] ?? null;
       if (type === "speed") return [30, 55, 85, 125, 1000][level] ?? null;
       if (type === "bulletSpeed") return [20, 35, 55][level] ?? null;
       if (type === "armor") return [35, 50, 70, 90, 115, 145, 180][level] ?? null;
       return [20, 40, 70][level] ?? null;
+    }
+
+    function sortUpgradeRows() {
+      const rows = [...upgradeMenu.querySelectorAll(".upgradeGrid > .upgradeRow")];
+      if (!rows.length) return;
+      const price = (row) => {
+        const cost = upgradeCost(row.querySelector("[data-upgrade]").dataset.upgrade);
+        return typeof cost === "number" ? cost : -1;
+      };
+      const sorted = rows.slice().sort((a, b) => price(b) - price(a));
+      const grid = rows[0].parentElement;
+      const focused = document.activeElement;
+      sorted.forEach((row, index) => {
+        if (grid.children[index] !== row) grid.insertBefore(row, grid.children[index]);
+      });
+      if (focused && grid.contains(focused) && !focused.disabled && document.activeElement !== focused) {
+        focused.focus({ preventScroll: true });
+      }
     }
 
     function renderUpgradeMenu() {
@@ -6429,7 +6449,12 @@
       paintUpgradeText.textContent = game.upgrades.paint
         ? "Equipped - Pick separate Top, Body, and Base colors in Tank Bay."
         : "Locked - Unlock the Tank Bay paint booth.";
-      repairDroneUpgradeText.textContent = `Level ${game.upgrades.repairDrone}/3 - A hovering service drone repairs ${[0, 1.6, 2.5, 3.5][game.upgrades.repairDrone] || 0} health per second while you are stopped.`;
+      const droneLevel = clamp(game.upgrades.repairDrone || 0, 0, MAX_REPAIR_DRONE_LEVEL);
+      const droneRate = REPAIR_DRONE_HITS_PER_SECOND[droneLevel];
+      const droneHp = Number(repairDroneHpPerSecond(droneLevel).toFixed(2));
+      repairDroneUpgradeText.textContent = droneLevel
+        ? `Level ${droneLevel}/${MAX_REPAIR_DRONE_LEVEL} - Restores ${droneHp} HP/sec (${droneRate} light bullet hits/sec) while stopped.`
+        : `Level 0/${MAX_REPAIR_DRONE_LEVEL} - Repairs your tank while stopped.`;
       damageUpgradeButton.textContent = damageCost === null ? "Maxed" : `Buy ${damageCost}`;
       armorUpgradeButton.textContent = armorCost === null ? "Maxed" : `Buy ${armorCost}`;
       rocketUpgradeButton.textContent = rocketCost === null ? "Owned" : `Buy ${rocketCost}`;
@@ -6458,6 +6483,7 @@
       mineDestroyerUpgradeButton.disabled = mineDestroyerCost === null || game.steelBucks < mineDestroyerCost;
       paintUpgradeButton.disabled = paintCost === null || game.steelBucks < paintCost;
       repairDroneUpgradeButton.disabled = repairDroneCost === null || game.steelBucks < repairDroneCost;
+      sortUpgradeRows();
     }
 
     function buyUpgrade(type) {
@@ -7078,7 +7104,7 @@
         rocketSpeed: config.rocketSpeed || 430,
         rocketProximity: config.rocketProximity || 10,
         airstrikeLevel: config.airstrikeLevel || 0,
-        repairDroneLevel: clamp(Math.floor(Number(config.repairDroneLevel) || 0), 0, 3),
+        repairDroneLevel: clamp(Math.floor(Number(config.repairDroneLevel) || 0), 0, MAX_REPAIR_DRONE_LEVEL),
         repairDronePulse: 0,
         repairDroneClock: 0,
         airstrikeUsed: false,
@@ -7678,7 +7704,7 @@
         speed: machine ? 138 : rocket ? 66 : purple ? 114 : level <= 5 ? ORIGINAL_TANK_SPEED : 72,
         bulletSpeed: machine ? 435 : level <= 5 ? ORIGINAL_SHELL_SPEED : 340,
         reloadTime: machine ? 1.02 : rocket ? 2.7 : purple ? 1.18 : 1.72,
-        bulletDamage: machine ? 8 : rocket ? 12 : purple ? (level >= 17 ? 28 : 22) : (level >= 6 ? 25 : HULL_DAMAGE),
+        bulletDamage: machine ? LIGHT_GUN_DAMAGE : rocket ? 12 : purple ? (level >= 17 ? 28 : 22) : (level >= 6 ? 25 : HULL_DAMAGE),
         shellCount: machine ? 2 : 1,
         shellRadius: machine ? 4 : 7,
         shellColor: "",
@@ -9711,7 +9737,7 @@
             golden: goldenShot,
             cannon: !!tank.cannonGun,
             bossRicochets: tank.aiRole === "boss30" ? 1 : 0,
-            damage: goldenShot ? 9999 : tank.cannonGun ? 9999 : count === 1 ? tank.bulletDamage : tank.bulletDamage * .55
+            damage: goldenShot ? 9999 : tank.cannonGun ? 9999 : count === 1 ? tank.bulletDamage : tank.bulletDamage * MULTI_SHELL_DAMAGE_SCALE
           });
         }
         burst(muzzle.x + ax * 4, muzzle.y + ay * 4, goldenShot ? "#ffd166" : "#fff7df", goldenShot ? 14 : 5, goldenShot ? 220 : 120);
@@ -10920,10 +10946,14 @@
       game.trackMarks = game.trackMarks.filter((mark) => mark.life > 0);
     }
 
+    function repairDroneHpPerSecond(level) {
+      return (REPAIR_DRONE_HITS_PER_SECOND[level] || 0) * LIGHT_GUN_DAMAGE * MULTI_SHELL_DAMAGE_SCALE;
+    }
+
     function updateRepairDrone(tank, dt) {
       const level = tank.repairDroneLevel || 0;
       if (!level || tank.controller !== "human" || !tank.alive) return;
-      const healing = [0, 1.6, 2.5, 3.5][level] || 0;
+      const healing = repairDroneHpPerSecond(level);
       const still = Math.hypot(tank.vx, tank.vy) < 14;
       tank.repairDronePulse = Math.max(0, tank.repairDronePulse - dt);
       if (!still || tank.hp >= tank.maxHp) {
@@ -10934,7 +10964,7 @@
       tank.repairDroneClock -= dt;
       if (tank.repairDroneClock <= 0) {
         tank.repairDronePulse = .42;
-        tank.repairDroneClock = [0, 2.6, 2.1, 1.7][level] || 2.6;
+        tank.repairDroneClock = 2.6 - (level - 1) * .15;
       }
     }
 
