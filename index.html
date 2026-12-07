@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.06.7">
+  <meta name="tank-clash-build" content="2026.12.07.1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1719,7 +1719,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.06.7</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.1</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2475,7 +2475,7 @@
         ...(blueRoomUnlocked() ? [{ kind: "blueRoom", label: "BLUE ROOM" }] : [])
       ];
       const gap = clamp(roomWidth * .012, 4, 24);
-      const edgeClearance = clamp(roomWidth * .06, 18, 96);
+      const edgeClearance = clamp(roomWidth * .06, 55, 96);
       const doorW = Math.min(184, (roomWidth - edgeClearance * 2 - gap * (topDoorSpecs.length - 1)) / topDoorSpecs.length);
       const startX = roomWidth / 2 - (topDoorSpecs.length * doorW + (topDoorSpecs.length - 1) * gap) / 2;
       const topDoors = topDoorSpecs.map((door, index) => ({
@@ -2522,9 +2522,27 @@
     }
 
     function garageTopDoorAt(layout, x, y, reach = 0) {
-      if (y >= 78 + reach) return null;
-      return layout.topDoors.find((door) => x > door.x - 20 && x < door.x + door.w + 20 &&
-        (door.kind !== "arena" || y <= 60 + Math.max(0, reach - 8))) || null;
+      if (reach === 0) return layout.topDoors.find((door) => pointInGarageTopOpening(door, x, y)) || null;
+      if (y > 65 + reach) return null;
+      return layout.topDoors.find((door) => garageOpeningFits(door, x, reach)) || null;
+    }
+
+    function garageOpeningFits(door, across, radius) {
+      const top = door.side === "top";
+      const size = top ? door.w : door.h;
+      const inset = door.side === "right" ? 7 : 10;
+      const middle = top ? door.x + size / 2 : door.y + size / 2;
+      // Narrow phone layouts can have doors only a little wider than a tread.
+      const clearance = Math.min(radius, Math.max(0, (size - inset * 2) / 2 - 8));
+      return Math.abs(across - middle) <= size / 2 - inset - clearance;
+    }
+
+    function pointInGarageTopOpening(door, x, y) {
+      const radius = (door.w - 20) / 2;
+      const rise = Math.min(radius, 53 * .55);
+      const dx = (x - door.x - door.w / 2) / radius;
+      const dy = Math.min(0, (y - 7 - rise) / rise);
+      return y >= 7 && y <= 60 && dx * dx + dy * dy <= 1;
     }
 
     function enterGarageTopDoor(kind) {
@@ -2896,14 +2914,15 @@
       const x = broken ? game.garage.x : tank.x;
       const y = broken ? game.garage.y : tank.y;
       if (!broken && updatePlaygroundEntrance(tank, layout, move, dt)) return;
-      const topDoor = garageTopDoorAt(layout, x, y, broken ? 0 : tank.r + 14);
-      if (topDoor && !broken) {
+      const topDoor = !broken && move.y < -.1 && garageTopDoorAt(layout, x, y, tank.r);
+      if (topDoor) {
         beginGarageDoorTransit(topDoor.kind);
         return;
       }
-      const sideDoorReach = 78 + (broken ? 28 : tank.r + 14);
-      if (x < sideDoorReach && y > layout.tankDoor.y - 12 && y < layout.tankDoor.y + layout.tankDoor.h + 12) return beginGarageDoorTransit("tank");
-      if (x < sideDoorReach && y > layout.upgradeDoor.y - 12 && y < layout.upgradeDoor.y + layout.upgradeDoor.h + 12) return beginGarageDoorTransit("upgrade");
+      if (move.x < -.1 && x <= 65 + tank.r) {
+        if (garageOpeningFits(layout.tankDoor, y, tank.r)) return beginGarageDoorTransit("tank");
+        if (garageOpeningFits(layout.upgradeDoor, y, tank.r)) return beginGarageDoorTransit("upgrade");
+      }
       for (let index = 0; index < layout.pads.length; index++) {
         const pad = layout.pads[index];
         if (broken && account.activeTankSlot === index && Math.hypot(x - pad.x, y - pad.y) < Math.max(62, layout.padRadius * .7)) {
@@ -2920,8 +2939,9 @@
       transit.time = Math.min(.85, transit.time + dt);
       const progress = transit.time / .85, ease = progress * progress * (3 - 2 * progress);
       const entering = transit.direction === "in", kind = transit.kind || "arena", door = garageDoorFor(kind, layout);
-      const destination = entering ? { x: door.side === "left" ? -48 : door.side === "right" ? layout.w + 48 : door.x + door.w / 2,
-        y: door.side === "top" ? -48 : door.y + door.h / 2, angle: door.side === "left" ? Math.PI : door.side === "right" ? 0 : -Math.PI / 2 }
+      const destination = entering ? { x: door.side === "left" ? -48 : door.side === "right" ? layout.w + 48 :
+          clamp(transit.startRatio * layout.w, door.x + 10, door.x + door.w - 10),
+        y: door.side === "top" ? -48 : transit.startY, angle: door.side === "left" ? Math.PI : door.side === "right" ? 0 : -Math.PI / 2 }
         : garageDoorSpawn(kind);
       tank.x = transit.startRatio * layout.w * (1 - ease) + destination.x * ease;
       tank.y = transit.startY + (destination.y - transit.startY) * ease;
@@ -3015,21 +3035,40 @@
     }
 
     function drawPracticeDoor(x, y, w, h) {
-      const arch = (inset) => {
-        const radius = (w - inset * 2) / 2;
-        const rise = Math.min(radius, (h - inset) * .55);
-        ctx.beginPath();
-        ctx.moveTo(x + inset, y + h);
-        ctx.lineTo(x + inset, y + inset + rise);
-        ctx.ellipse(x + w / 2, y + inset + rise, radius, rise, 0, Math.PI, Math.PI * 2);
-        ctx.lineTo(x + w - inset, y + h);
-        ctx.closePath();
-      };
       ctx.save();
-      arch(0); ctx.fillStyle = "#314b59"; ctx.fill();
-      arch(5); ctx.fillStyle = "#78959e"; ctx.fill();
-      arch(10); ctx.fillStyle = "#020609"; ctx.fill();
+      for (const [inset, color] of [[0, "#314b59"], [5, "#78959e"], [10, "#020609"]]) {
+        ctx.beginPath(); traceDoorArch(x, y, w, h, inset); ctx.fillStyle = color; ctx.fill();
+      }
       ctx.restore();
+    }
+
+    function traceDoorArch(x, y, w, h, inset) {
+      const radius = (w - inset * 2) / 2;
+      const rise = Math.min(radius, (h - inset) * .55);
+      ctx.moveTo(x + inset, y + h);
+      ctx.lineTo(x + inset, y + inset + rise);
+      ctx.ellipse(x + w / 2, y + inset + rise, radius, rise, 0, Math.PI, Math.PI * 2);
+      ctx.lineTo(x + w - inset, y + h);
+      ctx.closePath();
+    }
+
+    function clipGarageDoorTransit(layout, door) {
+      // Draw the tank over the tunnel interior, but never over its frame.
+      ctx.beginPath();
+      if (door.side === "right") {
+        ctx.rect(60, 60, layout.w - 120, layout.h - 120);
+        ctx.rect(door.x, door.y + 7, door.w - 7, door.h - 14);
+      } else {
+        ctx.save();
+        if (door.side === "top") traceDoorArch(door.x, -3, door.w, 63, 10);
+        else {
+          ctx.translate(-3, door.y + door.h); ctx.rotate(-Math.PI / 2);
+          traceDoorArch(0, 0, door.h, 63, 10);
+        }
+        ctx.restore();
+        ctx.rect(60, 60, layout.w - 120, layout.h - 120);
+      }
+      ctx.clip();
     }
 
     function drawSideWallDoor(door, open = false) {
@@ -3154,7 +3193,7 @@
       const activeSlot = accountTankSlot(account), broken = game.garage.returnFromBattle && !tankSlotAvailable(activeSlot);
       if (tankSlotAvailable(activeSlot) || game.garage.returnFromBattle) {
         ctx.save();
-        if (game.garage.doorTransit) { ctx.beginPath(); ctx.rect(60, 60, layout.w - 120, layout.h - 120); ctx.clip(); }
+        if (game.garage.doorTransit) clipGarageDoorTransit(layout, garageDoorFor(game.garage.doorTransit.kind || "arena", layout));
         if (broken) drawBrokenExitTank(game.garage.x, game.garage.y, game.garage.angle);
         else drawTank(syncGarageTank(account, activeSlot));
         ctx.restore();
@@ -4457,7 +4496,7 @@
     function playgroundEntranceOpen() { return playgroundProgress().hatch; }
 
     function playgroundEntranceLane(door, y, radius) {
-      return y > door.y + radius && y < door.y + door.h - radius;
+      return garageOpeningFits(door, y, radius);
     }
 
     function updatePlaygroundEntrance(tank, layout, move, dt) {
