@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.07.7">
+  <meta name="tank-clash-build" content="2026.12.07.8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1538,16 +1538,18 @@
     }
     .garageSprayer:active { transform: translate(-50%, -50%); }
     .garageSprayer svg { width: 34px; height: 30px; display: block; margin: auto; overflow: visible; }
-    .garageSprayer .sprayerHead { transform-origin: 17px 9px; transform: rotate(var(--nozzle-angle)); }
+    .garageSprayer .sprayerHead { transform-origin: 17px 9px; transform: rotate(var(--nozzle-angle)); transition: transform .16s ease-out; }
     .garageSprayer[aria-pressed="true"] svg { filter: drop-shadow(0 0 4px #f7fdff); }
     .garagePaintPalette {
       position: absolute; z-index: 2; top: max(75px, calc(env(safe-area-inset-top) + 62px));
       left: 50%; transform: translateX(-50%); width: min(320px, calc(100% - 12px));
     }
     .garagePaintPalette[hidden] { display: none; }
-    .garagePaintPalette .paintSwatches { flex-wrap: nowrap; gap: 0; }
+    .garagePaintPalette .paintSwatches {
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; justify-content: stretch;
+    }
     .garagePaintPalette .paintSwatch {
-      width: 10%; height: auto; aspect-ratio: 1; min-height: 0; padding: 0;
+      width: 100%; height: auto; aspect-ratio: 1; min-height: 0; padding: 0;
       border: 2px solid #203745; box-shadow: none; pointer-events: auto;
     }
     .garagePaintPalette .paintSwatch.selected:not(:focus-visible) { outline: none; box-shadow: inset 0 0 0 2px #f1fbff; }
@@ -1681,7 +1683,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.7</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.8</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2207,6 +2209,7 @@
     const ELECTRIC_SPLIT_HALF_LENGTH = 32;
     const ELECTRIC_SPLIT_HALF_WIDTH = 11;
     const HULL_DAMAGE = 24;
+    const ELECTRIC_TRACK_PAINT = "#80cbea";
     const LIGHT_GUN_DAMAGE = 8;
     const MULTI_SHELL_DAMAGE_SCALE = .55;
     const REPAIR_DRONE_HITS_PER_SECOND = [0, .1, .5, .7, 1, 1.5, 2, 3];
@@ -2671,6 +2674,7 @@
       drone: { name: "Repair Drone", color: "#c9a5ff" }
     };
     const garagePaintDuration = .72;
+    const stockGaragePaint = { top: "#2f6f54", body: "#2f6f54", tracks: "#33415c" };
 
     function garagePaintNozzles(layout, index, part) {
       const pad = layout.pads[index], r = layout.padRadius;
@@ -2683,21 +2687,43 @@
       const step = Math.min(rim * .73, Math.max(r * .53, 36 / scale));
       const dy = part === "top" ? -step : part === "tracks" ? step : 0;
       const dx = Math.sqrt(rim * rim - dy * dy);
-      return [-1, 1].map((side) => mount(side * dx, dy, side < 0 ? "left" : "right"));
+      const aimY = part === "top" ? 0 : part === "tracks" ? -18 : -6;
+      return [-1, 1].map((side) => mount(side * dx, dy, side < 0 ? "left" : "right", 0, aimY));
     }
 
     function renderGarageSprayers(account) {
       const layout = garageLayout(), { scale } = makeGarageCamera(layout);
       const slots = account.tankSlots.map((slot) => slot.tankOwned && slot.upgrades.paint ? (slot.upgrades.repairDrone ? 4 : 3) : 0);
+      const spray = game.garage.paintSpray, selection = game.garage.paintMenu;
+      const colors = slots.map((count, index) => {
+        const bay = account.tankSlots[index].tankBay;
+        return Object.entries(garagePaintParts).slice(0, count).map(([part, info]) => {
+          if (spray?.accountId === account.id && spray.index === index && spray.part === part) return spray.color;
+          const saved = bay.paint?.[part];
+          return saved && (bay.garageSprayed?.[part] || saved !== stockGaragePaint[part]) ? saved : info.color;
+        });
+      });
       const signature = [account.id, layout.w, scale, ...slots].join(":");
-      if (game.garage.paintStationSignature === signature) return;
-      game.garage.paintStationSignature = signature;
-      const icon = '<svg viewBox="0 0 34 30" aria-hidden="true"><ellipse cx="18" cy="26" rx="11" ry="4" fill="#102531" opacity=".4"/><path d="M8 22v3c0 6 18 6 18 0v-3z" fill="#1b3441"/><ellipse cx="17" cy="22" rx="9" ry="4" fill="#617c86" stroke="#203745" stroke-width="1.5"/><path d="M13 8h8v13q-4 4-8 0z" fill="currentColor" stroke="#203745" stroke-width="2"/><path d="M15 12v8" stroke="#ecfbff" stroke-linecap="round" opacity=".75"/><g class="sprayerHead"><path d="M12 5h13l2 2h5v4h-5l-2 2H12z" fill="#334e5c" stroke="#172a36" stroke-width="1.5"/><path d="M27 7h5v4h-5z" fill="#d7edf3"/><path d="M18 6h6" stroke="#9bb9c3" stroke-linecap="round"/></g><circle cx="17" cy="9" r="4" fill="currentColor" stroke="#263e49" stroke-width="1.5"/><path d="M15 7h2" stroke="#fff" stroke-linecap="round" opacity=".75"/></svg>';
-      garageSprayers.innerHTML = slots.map((count, index) => Object.entries(garagePaintParts).slice(0, count).map(([part, info]) =>
-        garagePaintNozzles(layout, index, part).map((nozzle) =>
-          `<button type="button" class="garageSprayer" data-pad="${index}" data-part="${part}" data-side="${nozzle.side}" aria-pressed="false" aria-label="Tank ${index + 1}: paint ${info.name}" title="Paint ${info.name}" style="left:${nozzle.x * scale}px;top:${nozzle.y * scale}px;color:${info.color};--nozzle-angle:${nozzle.angle}rad">${icon}</button>`
-        ).join("")
-      ).join("")).join("");
+      if (game.garage.paintStationSignature !== signature) {
+        game.garage.paintStationSignature = signature;
+        const icon = '<svg viewBox="0 0 34 30" aria-hidden="true"><ellipse cx="18" cy="25" rx="12" ry="5" fill="#102531" opacity=".4"/><path d="M7 21v3c0 7 20 7 20 0v-3z" fill="#1b3441"/><ellipse cx="17" cy="21" rx="10" ry="6" fill="#617c86" stroke="#203745" stroke-width="1.5"/><path d="M13 8h8v13q-4 4-8 0z" fill="currentColor" stroke="#203745" stroke-width="2"/><path d="M15 12v8" stroke="#ecfbff" stroke-linecap="round" opacity=".75"/><g class="sprayerHead"><path d="M13 5h9l5 4-5 4h-9z" fill="#334e5c" stroke="#172a36" stroke-width="1.5"/><path d="M18 6h4" stroke="#9bb9c3" stroke-linecap="round"/></g><circle cx="17" cy="9" r="4" fill="currentColor" stroke="#263e49" stroke-width="1.5"/><path d="M15 7h2" stroke="#fff" stroke-linecap="round" opacity=".75"/></svg>';
+        garageSprayers.innerHTML = slots.map((count, index) => Object.entries(garagePaintParts).slice(0, count).map(([part, info]) =>
+          garagePaintNozzles(layout, index, part).map((nozzle) =>
+            `<button type="button" class="garageSprayer" data-pad="${index}" data-part="${part}" data-side="${nozzle.side}" aria-label="Tank ${index + 1}: paint ${info.name}" title="Paint ${info.name}" style="left:${nozzle.x * scale}px;top:${nozzle.y * scale}px">${icon}</button>`
+          ).join("")
+        ).join("")).join("");
+      }
+      const target = spray?.accountId === account.id ? garagePaintTarget(account, layout, spray.index, spray.part) : null;
+      const parts = Object.keys(garagePaintParts);
+      for (const button of garageSprayers.querySelectorAll("button")) {
+        const index = Number(button.dataset.pad), { part, side } = button.dataset;
+        const nozzle = garagePaintNozzles(layout, index, part).find((candidate) => candidate.side === side);
+        const spraying = target && spray.index === index && spray.part === part;
+        const angle = spraying ? garageSprayAim(nozzle, target, part, scale).angle : nozzle.angle;
+        button.style.setProperty("--nozzle-angle", `${angle}rad`);
+        button.style.color = colors[index][parts.indexOf(part)];
+        button.setAttribute("aria-pressed", String(selection?.index === index && selection.part === part));
+      }
     }
 
     function garagePaintTarget(account, layout, index, part) {
@@ -2719,17 +2745,21 @@
       if (!selection) return;
       const layout = garageLayout(), scale = makeGarageCamera(layout).scale;
       const pad = layout.pads[selection.index], clearance = Math.max(layout.padRadius * scale, 54) + 10;
+      const center = pad.x * scale, margin = 8;
+      const centeredWidth = 2 * (Math.min(center, innerWidth - center) - margin);
+      const width = Math.min(360, innerWidth - 2 * margin, Math.max(264, centeredWidth));
+      garagePaintPalette.style.width = `${width}px`;
+      garagePaintPalette.style.left = `${clamp(center, width / 2 + margin, innerWidth - width / 2 - margin)}px`;
       const slot = garageAccount().tankSlots[selection.index];
       garagePaintPalette.setAttribute("aria-label", `Tank ${selection.index + 1} / ${garagePaintParts[selection.part].name}`);
       const focusedColor = document.activeElement?.dataset.garageColor;
-      garagePaintSwatches.innerHTML = paintPalette.map((color, index) =>
-        `<button class="paintSwatch${slot.tankBay.paint?.[selection.part] === color ? " selected" : ""}" type="button" data-garage-color="${color}" style="background:${color}" title="${paintColorNames[index]}" aria-label="${paintColorNames[index]}" aria-pressed="${slot.tankBay.paint?.[selection.part] === color}"></button>`
+      garagePaintSwatches.innerHTML = Array.from(paintPalette, ([color, name]) =>
+        `<button class="paintSwatch${slot.tankBay.paint?.[selection.part] === color ? " selected" : ""}" type="button" data-garage-color="${color}" style="background:${color}" title="${name}" aria-label="${name}" aria-pressed="${slot.tankBay.paint?.[selection.part] === color}"></button>`
       ).join("");
       const height = garagePaintPalette.offsetHeight;
-      const above = pad.y * scale - clearance - height - 10;
       const below = pad.y * scale + clearance + 10;
-      garagePaintPalette.style.top = `${clamp(above >= 74 ? above : below, 68, Math.max(68, innerHeight - height - 12))}px`;
-      if (focusedColor && paintPalette.includes(focusedColor)) {
+      garagePaintPalette.style.top = `${Math.min(below, innerHeight - height - margin)}px`;
+      if (focusedColor && paintPalette.has(focusedColor)) {
         garagePaintSwatches.querySelector(`[data-garage-color="${focusedColor}"]`)?.focus({ preventScroll: true });
       }
     }
@@ -2750,9 +2780,10 @@
       const button = event.target.closest("button");
       if (!button) return;
       const selection = game.garage.paintMenu, color = button.dataset.garageColor, account = garageAccount();
-      if (!selection || selection.accountId !== account.id || !paintPalette.includes(color)) return;
+      if (!selection || selection.accountId !== account.id || !paintPalette.has(color)) return;
       if (!garagePaintTarget(account, garageLayout(), selection.index, selection.part)) return;
       game.garage.paintSpray = { ...selection, color, elapsed: 0, applied: false };
+      renderGarageSprayers(account);
     });
 
     function closeGaragePaintPalette() {
@@ -2789,17 +2820,33 @@
       if (!spray) return;
       if (!valid(spray)) {
         game.garage.paintSpray = null;
+        renderGarageSprayers(account);
         return;
       }
       spray.elapsed += dt;
       if (!spray.applied && spray.elapsed >= .42) {
         const bay = account.tankSlots[spray.index].tankBay;
         bay.paint = { ...bay.paint, [spray.part]: spray.color };
+        bay.garageSprayed = { ...bay.garageSprayed, [spray.part]: true };
         saveAccounts();
         spray.applied = true;
         if (game.garage.paintMenu) renderGaragePaintPalette();
       }
-      if (spray.elapsed >= garagePaintDuration) game.garage.paintSpray = null;
+      if (spray.elapsed >= garagePaintDuration) {
+        game.garage.paintSpray = null;
+        renderGarageSprayers(account);
+      }
+    }
+
+    function garageSprayAim(nozzle, target, part, scale) {
+      const drone = part === "drone", cos = Math.cos(target.angle), sin = Math.sin(target.angle);
+      const localX = drone ? -35 : part === "top" ? 10 : part === "body" ? -10 : -24;
+      const localY = drone ? -43 : part === "tracks" ? (nozzle.side === "left" ? -22 : 22) : 0;
+      const x = target.x + localX * cos - localY * sin;
+      const y = target.y + localX * sin + localY * cos;
+      const pivotY = nozzle.y - 6 / scale;
+      const turn = Math.atan2(y - pivotY, x - nozzle.x) - nozzle.angle;
+      return { x, y, pivotY, angle: nozzle.angle + Math.atan2(Math.sin(turn), Math.cos(turn)) };
     }
 
     function drawGaragePaintSpray(account, layout) {
@@ -2807,17 +2854,14 @@
       if (!spray || spray.accountId !== account.id) return;
       const target = garagePaintTarget(account, layout, spray.index, spray.part);
       if (!target) return;
-      const drone = spray.part === "drone", cos = Math.cos(target.angle), sin = Math.sin(target.angle);
-      const localX = drone ? -35 : spray.part === "top" ? 10 : spray.part === "body" ? -10 : -24;
       ctx.save();
       ctx.fillStyle = spray.color;
-      const scale = makeGarageCamera(layout).scale, tip = 14 / scale;
+      const scale = makeGarageCamera(layout).scale, tip = 10 / scale;
       for (const nozzle of garagePaintNozzles(layout, spray.index, spray.part)) {
-        const localY = drone ? -43 : spray.part === "tracks" ? (nozzle.side === "left" ? -22 : 22) : 0;
-        const x = target.x + localX * cos - localY * sin;
-        const y = target.y + localX * sin + localY * cos;
-        const startX = nozzle.x + Math.cos(nozzle.angle) * tip;
-        const startY = nozzle.y - 6 / scale + Math.sin(nozzle.angle) * tip;
+        const { x, y, pivotY, angle } = garageSprayAim(nozzle, target, spray.part, scale);
+        const aim = lerpAngle(nozzle.angle, angle, clamp(spray.elapsed / .16, 0, 1));
+        const startX = nozzle.x + Math.cos(aim) * tip;
+        const startY = pivotY + Math.sin(aim) * tip;
         const dx = x - startX, dy = y - startY, distance = Math.hypot(dx, dy) || 1;
         const fade = Math.min(1, (garagePaintDuration - spray.elapsed) / .16);
         for (let i = 0; i < 28; i++) {
@@ -6246,7 +6290,7 @@
       const paint = tankBay.paint || {};
       const bodyPaint = armor.shrink && paint.body === "#2f6f54" ? null : paint.body;
       const topPaint = armor.shrink && paint.top === "#2f6f54" ? null : paint.top;
-      const trackPaint = tracks.electricSplit && (!paint.tracks || paint.tracks === "#33415c") ? "#80cbea" : paint.tracks;
+      const trackPaint = tracks.electricSplit && (!paint.tracks || paint.tracks === "#33415c") ? ELECTRIC_TRACK_PAINT : paint.tracks;
       return {
         name: `${tracks.name} ${gun.name}`,
         color: bodyPaint || armor.color,
@@ -6400,8 +6444,12 @@
       }
     }
 
-    const paintPalette = ["#2f6f54", "#2d6cdf", "#8d41c7", "#ef476f", "#ff9f1c", "#f6fcff", "#51616d", "#172033", "#4f8f54", "#c58d4f"];
-    const paintColorNames = ["Forest Green", "Blue", "Violet", "Rose", "Orange", "Ice White", "Steel Gray", "Midnight", "Leaf Green", "Copper"];
+    const paintPalette = new Map([
+      ["#ef476f", "Rose"], ["#ff9f1c", "Orange"], ["#c58d4f", "Copper"], ["#ffd166", "Yellow"],
+      ["#4f8f54", "Leaf Green"], ["#2f6f54", "Forest Green"], [ELECTRIC_TRACK_PAINT, "Icy Blue"],
+      ["#2d6cdf", "Blue"], ["#8d41c7", "Violet"], ["#f6fcff", "Ice White"],
+      ["#51616d", "Steel Gray"], ["#172033", "Midnight"]
+    ]);
 
     function renderPaintBay() {
       const unlocked = !!game.upgrades?.paint;
@@ -6409,7 +6457,7 @@
       if (!unlocked) return;
       const paint = game.tankBay.paint || (game.tankBay.paint = { top: "#2f6f54", body: "#2f6f54", tracks: "#33415c" });
       document.querySelectorAll(".paintPartButton").forEach((button) => button.classList.toggle("active", button.dataset.paintPart === game.paintPart));
-      paintSwatches.innerHTML = paintPalette.map((color) => `<button class="paintSwatch${paint[game.paintPart] === color ? " selected" : ""}" type="button" data-paint-color="${color}" style="background:${color}" aria-label="Paint ${color}"></button>`).join("");
+      paintSwatches.innerHTML = Array.from(paintPalette, ([color, name]) => `<button class="paintSwatch${paint[game.paintPart] === color ? " selected" : ""}" type="button" data-paint-color="${color}" style="background:${color}" title="${name}" aria-label="${name}"></button>`).join("");
     }
 
     function selectPaintPart(part) {
@@ -6419,7 +6467,7 @@
     }
 
     function paintTankPart(color) {
-      if (!game.upgrades?.paint || !paintPalette.includes(color)) return;
+      if (!game.upgrades?.paint || !paintPalette.has(color)) return;
       game.tankBay.paint = { ...(game.tankBay.paint || {}), [game.paintPart]: color };
       saveShopAccount();
       renderTankBay();
