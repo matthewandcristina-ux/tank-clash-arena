@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.07.14">
+  <meta name="tank-clash-build" content="2026.12.07.15">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1670,7 +1670,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.14</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.15</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -14068,19 +14068,19 @@
       for (const side of [-1, 1]) {
         const podX = side * 11;
         ctx.fillStyle = "#1c303e";
-        roundRect(podX - 4, -8, 8, 17, 4); ctx.fill();
+        roundRect(podX - 4, -9, 8, 17, 4); ctx.fill();
         ctx.fillStyle = "#8ceeff";
-        roundRect(podX - 2, 4, 4, 3, 1); ctx.fill();
+        roundRect(podX - 2, -7, 4, 3, 1); ctx.fill();
       }
       ctx.fillStyle = color;
       ctx.strokeStyle = "#142c39"; ctx.lineWidth = 2;
-      roundRect(-9, -12, 18, 25, 6); ctx.fill(); ctx.stroke();
+      roundRect(-9, -13, 18, 25, 6); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "rgba(255,255,255,.28)";
-      roundRect(-4, -9, 8, 3, 1.5); ctx.fill();
-      ctx.fillStyle = "#244450";
-      roundRect(-6, 4, 12, 7, 2); ctx.fill();
-      ctx.fillStyle = "#c4f8ff";
       roundRect(-4, 6, 8, 3, 1.5); ctx.fill();
+      ctx.fillStyle = "#244450";
+      roundRect(-6, -11, 12, 7, 2); ctx.fill();
+      ctx.fillStyle = "#c4f8ff";
+      roundRect(-4, -9, 8, 3, 1.5); ctx.fill();
       ctx.restore();
     }
 
