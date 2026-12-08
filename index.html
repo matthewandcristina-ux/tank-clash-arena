@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.07.11">
+  <meta name="tank-clash-build" content="2026.12.07.12">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1526,7 +1526,7 @@
     }
     .garageSprayer:active { transform: translate(-50%, -50%); }
     .garageSprayer svg { width: 34px; height: 30px; display: block; margin: auto; overflow: visible; }
-    .garageSprayer .sprayerHead { transform-origin: 17px 9px; transform: rotate(var(--nozzle-angle)); transition: transform .16s ease-out; }
+    .garageSprayer .sprayerHead { transform-origin: 17px 15px; transform: rotate(var(--nozzle-angle)); transition: transform .16s ease-out; }
     .garageSprayer[aria-pressed="true"] svg { filter: drop-shadow(0 0 4px #f7fdff); }
     .garagePaintPalette {
       position: absolute; z-index: 2; top: max(75px, calc(env(safe-area-inset-top) + 62px));
@@ -1670,7 +1670,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.11</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.12</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2684,7 +2684,7 @@
       });
       if (part === "drone") return [mount(-rim * .24, rim * .971, "drone", -42, -36)];
       const step = Math.min(rim * .73, Math.max(r * .53, 36 / scale));
-      const dy = part === "top" ? -step : part === "tracks" ? step : 0;
+      const dy = part === "top" ? -step : part === "tracks" ? Math.max(step, rim * .60) : 0;
       const dx = Math.sqrt(rim * rim - dy * dy);
       const aimY = part === "top" ? 0 : part === "tracks" ? -18 : -6;
       return [-1, 1].map((side) => mount(side * dx, dy, side < 0 ? "left" : "right", 0, aimY));
@@ -2705,7 +2705,7 @@
       const signature = [account.id, layout.w, scale, ...slots].join(":");
       if (game.garage.paintStationSignature !== signature) {
         game.garage.paintStationSignature = signature;
-        const icon = '<svg viewBox="0 0 34 30" aria-hidden="true"><circle class="sprayerBase" cx="17" cy="20" r="10" fill="#456370" stroke="#203745" stroke-width="2"/><path d="M13 9h8v13q-4 3-8 0z" fill="currentColor" stroke="#203745" stroke-width="2"/><path d="M15 12v9" stroke="#ecfbff" stroke-linecap="round" opacity=".75"/><g class="sprayerHead"><path class="sprayerTip" d="M13 5h8l6 4-6 4h-8z" fill="currentColor" stroke="#203745" stroke-width="1.5"/><path d="M16 7h4" stroke="#ecfbff" stroke-linecap="round" opacity=".75"/></g></svg>';
+        const icon = '<svg viewBox="0 0 34 30" aria-hidden="true"><circle class="sprayerBase" cx="17" cy="15" r="10.5" fill="#456370" stroke="#203745" stroke-width="2.5"/><g class="sprayerHead"><path class="sprayerTip" d="M14 11h9l7 4-7 4h-9z" fill="currentColor" stroke="#203745" stroke-width="1.5"/><path d="M19 13h4" stroke="#ecfbff" stroke-linecap="round" opacity=".75"/></g><rect x="13" y="11" width="8" height="8" rx="2" fill="currentColor" stroke="#203745" stroke-width="1.5"/></svg>';
         garageSprayers.innerHTML = slots.map((count, index) => Object.entries(garagePaintParts).slice(0, count).map(([part, info]) =>
           garagePaintNozzles(layout, index, part).map((nozzle) =>
             `<button type="button" class="garageSprayer" data-pad="${index}" data-part="${part}" data-side="${nozzle.side}" aria-label="Tank ${index + 1}: paint ${info.name}" title="Paint ${info.name}" style="left:${nozzle.x * scale}px;top:${nozzle.y * scale}px">${icon}</button>`
@@ -2724,16 +2724,15 @@
     function updateGarageSprayerAim(account, layout, refresh = false) {
       const garage = game.garage, index = account.activeTankSlot;
       const target = garagePaintTarget(account, layout, index, "body");
-      const pose = target ? `${index}:${target.x.toFixed(1)}:${target.y.toFixed(1)}:${target.angle.toFixed(2)}:${target.scale}` : `${index}:empty`;
+      const pose = target ? `${index}:${target.x.toFixed(1)}:${target.y.toFixed(1)}:${target.angle.toFixed(2)}:${target.scale}:${target.trackStyle}:${target.splitTracks}` : `${index}:empty`;
       if (!refresh && garage.paintAimPose === pose) return;
       garage.paintAimPose = pose;
-      const { scale } = makeGarageCamera(layout);
       const buttons = garageSprayers.querySelectorAll(refresh ? "button" : `[data-pad="${index}"]`);
       for (const button of buttons) {
         const pad = Number(button.dataset.pad), { part, side } = button.dataset;
         const nozzle = garagePaintNozzles(layout, pad, part).find((candidate) => candidate.side === side);
         const tank = pad === index ? target : garagePaintTarget(account, layout, pad, part);
-        const angle = tank ? garageSprayAim(nozzle, tank, part, scale).angle : nozzle.angle;
+        const angle = tank ? garageSprayAim(nozzle, tank, part).angle : nozzle.angle;
         button.style.setProperty("--nozzle-angle", `${angle}rad`);
         const covered = pad === index && target && Math.hypot(nozzle.x - target.x, nozzle.y - target.y) < 31 * target.scale;
         button.style.opacity = covered ? "0" : "";
@@ -2745,10 +2744,12 @@
       const slot = account.tankSlots[index], pad = layout.pads[index];
       if (!pad || !slot?.tankOwned || !slot.upgrades.paint || !tankSlotAvailable(slot)) return null;
       if (!garagePaintParts[part] || (part === "drone" && !slot.upgrades.repairDrone)) return null;
-      if (index !== account.activeTankSlot) return { x: pad.x, y: pad.y - 10, angle: -Math.PI / 2, scale: 1 };
+      const trackStyle = tankParts.tracks[slot.tankBay.selectedTracks]?.style || "classic";
+      if (index !== account.activeTankSlot) return { x: pad.x, y: pad.y - 10, angle: -Math.PI / 2, scale: 1, trackStyle };
       const { x, y, angle, doorTransit, returnFromBattle } = game.garage;
       if (doorTransit || returnFromBattle || Math.hypot(x - pad.x, y - pad.y) > layout.padRadius) return null;
-      return { x, y, angle, scale: game.garage.tank?.visualScale || 1 };
+      const tank = game.garage.tank;
+      return { x, y, angle, scale: tank?.visualScale || 1, trackStyle, splitTracks: electricSplitActive(tank) };
     }
 
     function renderGaragePaintPalette() {
@@ -2852,15 +2853,27 @@
       }
     }
 
-    function garageSprayAim(nozzle, target, part, scale) {
+    function garageSprayAim(nozzle, target, part) {
       const cos = Math.cos(target.angle), sin = Math.sin(target.angle);
-      const localX = part === "top" ? 0 : -14;
-      const side = Math.sign((nozzle.y - target.y) * cos - (nozzle.x - target.x) * sin) || 1;
-      const localY = part === "tracks" ? side * 22 : 0;
+      let localX = part === "top" ? 0 : -14, localY = 0;
+      if (part === "tracks") {
+        const dx = nozzle.x - target.x, dy = nozzle.y - target.y;
+        const along = (dx * cos + dy * sin) / target.scale;
+        const side = Math.sign(dy * cos - dx * sin) || 1;
+        localX = clamp(along, -20, 20);
+        localY = side * (target.splitTracks ? ELECTRIC_SPLIT_SEPARATION : 21);
+        if (target.trackStyle === "wheels") {
+          localX = along < 9 ? -16 : 34;
+          localY = side < 0 ? -18 : 22;
+        } else if (target.trackStyle === "hover" || target.trackStyle === "float") {
+          localX = clamp(along, -16, 16);
+          localY = side * 25;
+        }
+      }
       const point = part === "drone" ? repairDronePosition(target.x, target.y, target.scale)
         : { x: target.x + (localX * cos - localY * sin) * target.scale,
             y: target.y + (localX * sin + localY * cos) * target.scale };
-      const pivotY = nozzle.y - 6 / scale;
+      const pivotY = nozzle.y;
       const turn = Math.atan2(point.y - pivotY, point.x - nozzle.x) - nozzle.angle;
       return { ...point, pivotY, angle: nozzle.angle + Math.atan2(Math.sin(turn), Math.cos(turn)) };
     }
@@ -2872,19 +2885,20 @@
       if (!target) return;
       ctx.save();
       ctx.fillStyle = spray.color;
-      const scale = makeGarageCamera(layout).scale, tip = 10 / scale;
+      const scale = makeGarageCamera(layout).scale, tip = 13 / scale, tracks = spray.part === "tracks";
       for (const nozzle of garagePaintNozzles(layout, spray.index, spray.part)) {
-        const { x, y, pivotY, angle } = garageSprayAim(nozzle, target, spray.part, scale);
+        const { x, y, pivotY, angle } = garageSprayAim(nozzle, target, spray.part);
         const startX = nozzle.x + Math.cos(angle) * tip;
         const startY = pivotY + Math.sin(angle) * tip;
         const dx = x - startX, dy = y - startY, distance = Math.hypot(dx, dy) || 1;
         const fade = Math.min(1, (garagePaintDuration - spray.elapsed) / .16);
         for (let i = 0; i < 28; i++) {
           const t = (spray.elapsed * 2.6 + i * .131) % 1;
-          const spread = Math.sin(i * 9.37) * (3 + t * 15);
+          const spread = Math.sin(i * 9.37) * (tracks ? (1 + Math.sin(t * Math.PI) * 4) * target.scale : 3 + t * 15);
           ctx.globalAlpha = fade * (.84 - t * .49);
           ctx.beginPath();
-          ctx.arc(startX + dx * t - dy / distance * spread, startY + dy * t + dx / distance * spread, 1.4 + (i % 3) * .65, 0, Math.PI * 2);
+          ctx.arc(startX + dx * t - dy / distance * spread, startY + dy * t + dx / distance * spread,
+            (1.4 + (i % 3) * .65) * (tracks ? target.scale : 1), 0, Math.PI * 2);
           ctx.fill();
         }
       }
