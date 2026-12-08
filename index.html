@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.07.6">
+  <meta name="tank-clash-build" content="2026.12.07.7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1537,22 +1537,20 @@
       transform: translate(-50%, -50%);
     }
     .garageSprayer:active { transform: translate(-50%, -50%); }
-    .garageSprayer svg { width: 31px; height: 24px; display: block; margin: auto; overflow: visible; transform: rotate(var(--nozzle-angle)); }
+    .garageSprayer svg { width: 34px; height: 30px; display: block; margin: auto; overflow: visible; }
+    .garageSprayer .sprayerHead { transform-origin: 17px 9px; transform: rotate(var(--nozzle-angle)); }
     .garageSprayer[aria-pressed="true"] svg { filter: drop-shadow(0 0 4px #f7fdff); }
     .garagePaintPalette {
       position: absolute; z-index: 2; top: max(75px, calc(env(safe-area-inset-top) + 62px));
-      left: 50%; transform: translateX(-50%); width: min(400px, calc(100% - 24px));
-      padding: 6px 10px 9px; border: 2px solid #8de9ff; border-radius: 8px;
-      background: #14213d; pointer-events: auto;
+      left: 50%; transform: translateX(-50%); width: min(320px, calc(100% - 12px));
     }
     .garagePaintPalette[hidden] { display: none; }
-    .garagePaintHeading { display: flex; justify-content: space-between; align-items: center; }
-    .garagePaintClose {
-      width: 34px; height: 34px; padding: 0; border: 0;
-      background: transparent; box-shadow: none; color: #fff7df; font-size: 1.35rem;
+    .garagePaintPalette .paintSwatches { flex-wrap: nowrap; gap: 0; }
+    .garagePaintPalette .paintSwatch {
+      width: 10%; height: auto; aspect-ratio: 1; min-height: 0; padding: 0;
+      border: 2px solid #203745; box-shadow: none; pointer-events: auto;
     }
-    .garagePaintPalette .paintSwatches { gap: 2px; justify-content: space-between; }
-    .garagePaintPalette .paintSwatch { width: 32px; height: 34px; padding: 0; flex: 0 1 32px; }
+    .garagePaintPalette .paintSwatch.selected:not(:focus-visible) { outline: none; box-shadow: inset 0 0 0 2px #f1fbff; }
 
     #touchLayer.garageControls .controlZone.p1 .aimStick,
     #touchLayer.garageControls .controlZone.p1 .mineButton,
@@ -1668,8 +1666,7 @@
     <button id="garageSettingsButton" class="smallButton garageSettings" type="button" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12.22 2h-.44a2 2 0 0 0-2 1.72l-.12.87a2 2 0 0 1-1.18 1.52l-.2.09a2 2 0 0 1-1.9-.18l-.7-.54a2 2 0 0 0-2.64.73l-.22.38a2 2 0 0 0 .64 2.65l.7.53a2 2 0 0 1 .72 1.75v.22a2 2 0 0 1-.72 1.75l-.7.53a2 2 0 0 0-.64 2.65l.22.38a2 2 0 0 0 2.64.73l.7-.54a2 2 0 0 1 1.9-.18l.2.09a2 2 0 0 1 1.18 1.52l.12.87a2 2 0 0 0 2 1.72h.44a2 2 0 0 0 2-1.72l.12-.87a2 2 0 0 1 1.18-1.52l.2-.09a2 2 0 0 1 1.9.18l.7.54a2 2 0 0 0 2.64-.73l.22-.38a2 2 0 0 0-.64-2.65l-.7-.53a2 2 0 0 1-.72-1.75v-.22a2 2 0 0 1 .72-1.75l.7-.53a2 2 0 0 0 .64-2.65l-.22-.38a2 2 0 0 0-2.64-.73l-.7.54a2 2 0 0 1-1.9.18l-.2-.09a2 2 0 0 1-1.18-1.52l-.12-.87a2 2 0 0 0-2-1.72Z M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0Z"/></svg></button>
     <div id="garagePadPanel" class="garagePadPanel" aria-live="polite"></div>
     <div id="garageSprayers"></div>
-    <section id="garagePaintPalette" class="garagePaintPalette" aria-labelledby="garagePaintTitle" hidden>
-      <div class="garagePaintHeading"><strong id="garagePaintTitle">Tank Paint</strong><button class="garagePaintClose" type="button" title="Close paint palette" aria-label="Close paint palette">&times;</button></div>
+    <section id="garagePaintPalette" class="garagePaintPalette" aria-label="Tank Paint" hidden>
       <div id="garagePaintSwatches" class="paintSwatches"></div>
     </section>
   </div>
@@ -1684,7 +1681,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.6</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.7</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2084,7 +2081,6 @@
     const garagePadPanel = document.getElementById("garagePadPanel");
     const garageSprayers = document.getElementById("garageSprayers");
     const garagePaintPalette = document.getElementById("garagePaintPalette");
-    const garagePaintTitle = document.getElementById("garagePaintTitle");
     const garagePaintSwatches = document.getElementById("garagePaintSwatches");
     const soundToggle = document.getElementById("soundToggle");
     const roundStatus = document.getElementById("roundStatus");
@@ -2696,7 +2692,7 @@
       const signature = [account.id, layout.w, scale, ...slots].join(":");
       if (game.garage.paintStationSignature === signature) return;
       game.garage.paintStationSignature = signature;
-      const icon = '<svg viewBox="0 0 34 26" aria-hidden="true"><path d="M4 7h16l5 4h6v6h-9l-4 4h-6l-1-4H4z" fill="#283e4c" stroke="#152732" stroke-width="2"/><path d="M5 8h13v8H5z" fill="currentColor"/><path d="M25 11h6v5h-6z" fill="#e2f3f7"/><path d="M7 10h8" stroke="#fff" opacity=".65" stroke-linecap="round"/></svg>';
+      const icon = '<svg viewBox="0 0 34 30" aria-hidden="true"><ellipse cx="18" cy="26" rx="11" ry="4" fill="#102531" opacity=".4"/><path d="M8 22v3c0 6 18 6 18 0v-3z" fill="#1b3441"/><ellipse cx="17" cy="22" rx="9" ry="4" fill="#617c86" stroke="#203745" stroke-width="1.5"/><path d="M13 8h8v13q-4 4-8 0z" fill="currentColor" stroke="#203745" stroke-width="2"/><path d="M15 12v8" stroke="#ecfbff" stroke-linecap="round" opacity=".75"/><g class="sprayerHead"><path d="M12 5h13l2 2h5v4h-5l-2 2H12z" fill="#334e5c" stroke="#172a36" stroke-width="1.5"/><path d="M27 7h5v4h-5z" fill="#d7edf3"/><path d="M18 6h6" stroke="#9bb9c3" stroke-linecap="round"/></g><circle cx="17" cy="9" r="4" fill="currentColor" stroke="#263e49" stroke-width="1.5"/><path d="M15 7h2" stroke="#fff" stroke-linecap="round" opacity=".75"/></svg>';
       garageSprayers.innerHTML = slots.map((count, index) => Object.entries(garagePaintParts).slice(0, count).map(([part, info]) =>
         garagePaintNozzles(layout, index, part).map((nozzle) =>
           `<button type="button" class="garageSprayer" data-pad="${index}" data-part="${part}" data-side="${nozzle.side}" aria-pressed="false" aria-label="Tank ${index + 1}: paint ${info.name}" title="Paint ${info.name}" style="left:${nozzle.x * scale}px;top:${nozzle.y * scale}px;color:${info.color};--nozzle-angle:${nozzle.angle}rad">${icon}</button>`
@@ -2724,7 +2720,7 @@
       const layout = garageLayout(), scale = makeGarageCamera(layout).scale;
       const pad = layout.pads[selection.index], clearance = Math.max(layout.padRadius * scale, 54) + 10;
       const slot = garageAccount().tankSlots[selection.index];
-      garagePaintTitle.textContent = `Tank ${selection.index + 1} / ${garagePaintParts[selection.part].name}`;
+      garagePaintPalette.setAttribute("aria-label", `Tank ${selection.index + 1} / ${garagePaintParts[selection.part].name}`);
       const focusedColor = document.activeElement?.dataset.garageColor;
       garagePaintSwatches.innerHTML = paintPalette.map((color, index) =>
         `<button class="paintSwatch${slot.tankBay.paint?.[selection.part] === color ? " selected" : ""}" type="button" data-garage-color="${color}" style="background:${color}" title="${paintColorNames[index]}" aria-label="${paintColorNames[index]}" aria-pressed="${slot.tankBay.paint?.[selection.part] === color}"></button>`
@@ -2753,15 +2749,27 @@
     garagePaintPalette.addEventListener("click", (event) => {
       const button = event.target.closest("button");
       if (!button) return;
-      if (button.classList.contains("garagePaintClose")) {
-        game.garage.paintMenu = null;
-        renderGaragePaintPalette();
-        return;
-      }
       const selection = game.garage.paintMenu, color = button.dataset.garageColor, account = garageAccount();
-      if (!selection || selection.accountId !== account.id || !paintPalette.includes(color) || game.garage.paintSpray) return;
+      if (!selection || selection.accountId !== account.id || !paintPalette.includes(color)) return;
       if (!garagePaintTarget(account, garageLayout(), selection.index, selection.part)) return;
       game.garage.paintSpray = { ...selection, color, elapsed: 0, applied: false };
+    });
+
+    function closeGaragePaintPalette() {
+      if (!game.garage.paintMenu) return;
+      game.garage.paintMenu = null;
+      renderGaragePaintPalette();
+    }
+
+    addEventListener("pointerdown", (event) => {
+      if (game.garage.paintMenu && !event.target.closest("[data-garage-color], .garageSprayer")) closeGaragePaintPalette();
+    }, true);
+
+    garagePaintPalette.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      const selection = game.garage.paintMenu;
+      closeGaragePaintPalette();
+      if (selection) garageSprayers.querySelector(`[data-pad="${selection.index}"][data-part="${selection.part}"]`)?.focus();
     });
 
     addEventListener("resize", () => {
@@ -2803,13 +2811,13 @@
       const localX = drone ? -35 : spray.part === "top" ? 10 : spray.part === "body" ? -10 : -24;
       ctx.save();
       ctx.fillStyle = spray.color;
-      const tip = 12 / makeGarageCamera(layout).scale;
+      const scale = makeGarageCamera(layout).scale, tip = 14 / scale;
       for (const nozzle of garagePaintNozzles(layout, spray.index, spray.part)) {
         const localY = drone ? -43 : spray.part === "tracks" ? (nozzle.side === "left" ? -22 : 22) : 0;
         const x = target.x + localX * cos - localY * sin;
         const y = target.y + localX * sin + localY * cos;
         const startX = nozzle.x + Math.cos(nozzle.angle) * tip;
-        const startY = nozzle.y + Math.sin(nozzle.angle) * tip;
+        const startY = nozzle.y - 6 / scale + Math.sin(nozzle.angle) * tip;
         const dx = x - startX, dy = y - startY, distance = Math.hypot(dx, dy) || 1;
         const fade = Math.min(1, (garagePaintDuration - spray.elapsed) / .16);
         for (let i = 0; i < 28; i++) {
