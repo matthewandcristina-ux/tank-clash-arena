@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.07.4">
+  <meta name="tank-clash-build" content="2026.12.07.5">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -241,8 +241,8 @@
       height: 88px;
       border: 6px solid #0a1522;
       border-radius: 13px;
-      background: repeating-linear-gradient(0deg, #a9bfcb 0 8px, #354b60 8px 15px);
-      box-shadow: 0 0 0 4px #69e7ff55;
+      background: repeating-linear-gradient(0deg, #d0f6ff 0 8px, #63b7dc 8px 15px);
+      box-shadow: 0 0 0 4px #69e7ff55, 0 0 12px #69e7ff;
     }
 
     .mysteryTrack.left { left: 12px; transform: rotate(-7deg); }
@@ -264,11 +264,11 @@
     .mysteryPanel.opened .mysteryQuestion { opacity: 0; transform: translateX(-50%) scale(.2); }
     .mysteryPanel.opened .mysteryTracks { opacity: 1; transform: translate(-50%, -5px) scale(1); }
     .mysteryPanel.opened .mysteryGlow { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-    .mysteryBody { display: none; position: absolute; left: 50%; top: 40%; width: 94px; height: 72px; transform: translate(-50%, -50%); border: 7px solid #193f4a; border-radius: 8px; background: #326c6c; box-shadow: inset 0 0 0 5px #7de4ef, 0 0 22px #59dbf0; }
+    .mysteryBody { display: none; position: absolute; left: 50%; top: 40%; width: 94px; height: 72px; transform: translate(-50%, -50%); border: 7px solid #193f4a; border-radius: 8px; background: #85cfea; box-shadow: inset 0 0 0 5px #beefff, 0 0 22px #59dbf0; }
     .mysteryPanel.opened.shrinkPrize .mysteryTracks { opacity: 0; }
     .mysteryPanel.opened.shrinkPrize .mysteryBody { display: block; }
-    .mysteryBody::before { content: ""; position: absolute; inset: 13px -12px; border: 4px solid #203f4e; border-radius: 5px; background: repeating-linear-gradient(90deg, #8aeafa 0 5px, #345768 5px 14px); }
-    .mysteryBody::after { content: ""; position: absolute; left: 21px; top: 16px; width: 26px; height: 26px; border: 4px solid #194754; border-radius: 50%; background: #8aeafa; }
+    .mysteryBody::before { content: ""; position: absolute; inset: 9px 5px; border-inline: 10px solid #367b9f; border-radius: 5px; box-shadow: inset 4px 0 #d0f6ff, inset -4px 0 #d0f6ff; }
+    .mysteryBody::after { content: ""; position: absolute; inset: 9px 24px; background: #ecfbff; clip-path: polygon(58% 0, 12% 58%, 45% 58%, 33% 100%, 95% 38%, 59% 38%); }
     .shrinkButton { width: 76px; height: 38px; border: 3px solid #224258; border-radius: 8px; background: #236fa8; color: #fff; font-size: .65rem; font-weight: 900; pointer-events: auto; }
 
     @keyframes mysteryZap { 50% { transform: scaleY(.72) translateY(3px); opacity: .7; } }
@@ -1657,7 +1657,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.4</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.07.5</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -6012,7 +6012,7 @@
         heavy: { name: "Heavy Tracks", cost: 90, style: "heavy", speed: 48, hpBonus: 35 },
         hover: { name: "Hovercraft", cost: 160, style: "hover", speed: 105, hpBonus: -38, waterGlide: true },
         float: { name: "Float Pad", cost: 1000, style: "float", speed: 100, hpBonus: 10, waterGlide: true, floatDodge: true },
-        electric: { name: "Electric Split Tracks", cost: 0, style: "electric", speed: ORIGINAL_TANK_SPEED, hpBonus: 0, electricSplit: true }
+        electric: { name: "Electric Split Tracks", cost: 0, style: "electric", speed: ORIGINAL_TANK_SPEED, hpBonus: 0, electricSplit: true, chestUnlock: "mysteryTracksUnlocked" }
       },
       guns: {
         standard: { name: "Standard Gun", cost: 0, damageBonus: 0, reloadBonus: 0, shellCount: 1, shellRadius: 7 },
@@ -6025,7 +6025,7 @@
       armor: {
         standard: { name: "Standard Body", cost: 0, hpBonus: 0, armorLevel: 0, color: COLORS.player[0], bodyStyle: "classic" },
         extra: { name: "Armored Body", cost: 110, hpBonus: 35, armorLevel: 2, color: "#51616d", bodyStyle: "heavy" },
-        shrink: { name: "Shrink Body", cost: 0, hpBonus: 0, armorLevel: 0, color: "#2f6f54", bodyStyle: "classic", shrink: true, chestOnly: true }
+        shrink: { name: "Shrink Body", cost: 0, hpBonus: 0, armorLevel: 0, color: "#85cfea", bodyStyle: "classic", shrink: true, chestUnlock: "mysteryShrinkUnlocked" }
       },
       utilities: {
         none: { name: "No Rear Gear", cost: 0 },
@@ -6039,12 +6039,15 @@
       const gun = tankParts.guns[tankBay.selectedGun] || tankParts.guns.standard;
       const armor = tankParts.armor[tankBay.selectedArmor] || tankParts.armor.standard;
       const paint = tankBay.paint || {};
+      const bodyPaint = armor.shrink && paint.body === "#2f6f54" ? null : paint.body;
+      const topPaint = armor.shrink && paint.top === "#2f6f54" ? null : paint.top;
+      const trackPaint = tracks.electricSplit && (!paint.tracks || paint.tracks === "#33415c") ? "#80cbea" : paint.tracks;
       return {
         name: `${tracks.name} ${gun.name}`,
-        color: paint.body || armor.color,
-        bodyColor: paint.body || armor.color,
-        topColor: paint.top || armor.color,
-        trackColor: paint.tracks || "#33415c",
+        color: bodyPaint || armor.color,
+        bodyColor: bodyPaint || armor.color,
+        topColor: topPaint || armor.color,
+        trackColor: trackPaint || "#33415c",
         style: tracks.style,
         bodyStyle: armor.bodyStyle,
         speed: tracks.speed,
@@ -6070,6 +6073,12 @@
 
     function renderTankBay() {
       syncShopAccount();
+      for (const type of ["armor", "tracks"]) {
+        const group = partGroup(type);
+        const { selected, preview } = partKeys(type);
+        if (!bayPartAvailable(group, game.tankBay[selected])) game.tankBay[selected] = "standard";
+        if (!bayPartAvailable(group, game.tankBay[preview])) game.tankBay[preview] = game.tankBay[selected];
+      }
       renderAccountTabs(tankBayAccountTabs);
       updateBayPartText();
       updateBayEquipButton();
@@ -6225,6 +6234,11 @@
       return [type, Object.keys(parts).sort((a, b) => parts[b].cost - parts[a].cost)];
     }));
 
+    function bayPartAvailable(group, id) {
+      const part = tankParts[group]?.[id];
+      return !!part && (!part.chestUnlock || !!activeShopAccount()[part.chestUnlock]);
+    }
+
     const bayPartDescriptions = {
       gun: {
         standard: "Normal cannon.",
@@ -6296,9 +6310,6 @@
       }
       const cost = pendingBuildCost();
       const hasLocked = pending.some((part) => !game.tankBay.owned[part.group][part.id]);
-      if (pending.some((part) => (part.id === "electric" || part.id === "shrink") && !game.tankBay.owned[part.group][part.id])) {
-        bayEquipButton.textContent = "Mystery Chest Only"; bayEquipButton.disabled = true; return;
-      }
       bayEquipButton.textContent = hasLocked ? `Buy Build ${cost}` : `Equip ${pending.length} Part${pending.length === 1 ? "" : "s"}`;
       bayEquipButton.disabled = hasLocked && game.steelBucks < cost;
     }
@@ -6333,7 +6344,8 @@
     }
 
     function cycleBayPart(type, dir) {
-      const order = bayPartOrder[type];
+      const group = partGroup(type);
+      const order = bayPartOrder[type].filter((id) => bayPartAvailable(group, id));
       const { preview } = partKeys(type);
       const before = previewTankClass();
       const current = game.tankBay[preview];
@@ -6347,7 +6359,7 @@
     function buyOrSelectPart(type, id = null) {
       const pending = id ? [{ type, id, group: partGroup(type) }] : pendingPreviewParts();
       if (!pending.length) return;
-      if (pending.some((part) => (part.id === "electric" || part.id === "shrink") && !game.tankBay.owned[part.group][part.id])) return;
+      if (pending.some((part) => !bayPartAvailable(part.group, part.id))) return;
       const totalCost = id ? (game.tankBay.owned[pending[0].group][id] ? 0 : tankParts[pending[0].group]?.[id]?.cost || 0) : pendingBuildCost();
       if (game.steelBucks < totalCost) return;
       game.steelBucks -= totalCost;
@@ -13578,7 +13590,7 @@
       ctx.beginPath();
       roundRect(x + 2, y + 2, w - 4, h - 4, 11);
       ctx.clip();
-      drawTopDownTreadPads(x + 7, y + 5, w - 14, h - 10, offset * .85, 12, 8, "#9fb0c3", "#d7e1ed");
+      drawTopDownTreadPads(x + 7, y + 5, w - 14, h - 10, offset * .85, 12, 8, "#89c9e1", "#d0f6ff");
       ctx.fillStyle = "rgba(20,33,61,.32)";
       ctx.fillRect(x + 8, centerY - 2, w - 16, 4);
       ctx.restore();
@@ -13608,7 +13620,7 @@
       ctx.lineTo(11 + flicker, separation * .48);
       ctx.lineTo(-12, separation - 10);
       ctx.stroke();
-      ctx.strokeStyle = "#2ec4b6";
+      ctx.strokeStyle = "#69d7ff";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(15, -separation + 9);
@@ -13785,7 +13797,8 @@
       }
       if (tank.shrinkBody && part !== "turret") {
         ctx.save(); ctx.translate(tank.x, tank.y); ctx.rotate(tank.bodyAngle); ctx.scale(visualScale, visualScale);
-        ctx.strokeStyle = "#6ce6ff"; ctx.lineWidth = 3;
+        ctx.strokeStyle = "#e1faff"; ctx.lineWidth = 3;
+        ctx.shadowColor = "#59dbf0"; ctx.shadowBlur = 5;
         for (const side of [-1, 1]) {
           ctx.beginPath(); ctx.moveTo(-21, side * 17); ctx.lineTo(-12, side * 11); ctx.lineTo(-5, side * 18);
           ctx.lineTo(5, side * 11); ctx.lineTo(18, side * 16); ctx.stroke();
@@ -14281,7 +14294,16 @@
         }
 
         if (tankClass.shrinkBody) {
-          pctx.strokeStyle = "#71e5f8"; pctx.lineWidth = 6;
+          pctx.fillStyle = "#367b9f";
+          for (const x of [-94, 72]) {
+            previewRoundRect(pctx, x, bodyY + 25, 22, 37, 4);
+            pctx.fill();
+            pctx.fillStyle = "#d0f6ff";
+            pctx.fillRect(x + 5, bodyY + 33, 12, 5);
+            pctx.fillRect(x + 5, bodyY + 47, 12, 5);
+            pctx.fillStyle = "#367b9f";
+          }
+          pctx.strokeStyle = "#e1faff"; pctx.lineWidth = 6;
           pctx.beginPath();
           pctx.moveTo(-bodyW / 2 + 12, bodyY + 44); pctx.lineTo(-60, bodyY + 29);
           pctx.lineTo(-27, bodyY + 53); pctx.lineTo(9, bodyY + 29); pctx.lineTo(43, bodyY + 51); pctx.lineTo(bodyW / 2 - 10, bodyY + 37);
