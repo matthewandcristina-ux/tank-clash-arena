@@ -1,7 +1,7 @@
 const prefix = `tank-clash-arena:${self.registration.scope}:`;
-const cacheName = `${prefix}3`;
+const cacheName = `${prefix}4`;
 const assets = ["./", "./manifest.webmanifest", "./app-install.js?refresh=2",
-  "./roaming-180.png", "./roaming-192.png", "./roaming-512.png"];
+  "./roaming-180.png?v=2", "./roaming-192.png?v=2", "./roaming-512.png?v=2"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(assets)).then(() => self.skipWaiting()));

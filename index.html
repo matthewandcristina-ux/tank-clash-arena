@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.16.4">
+  <meta name="tank-clash-build" content="2026.12.16.5">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./roaming-192.png" type="image/png" sizes="192x192">
-  <link rel="apple-touch-icon" href="./roaming-180.png">
+  <link rel="icon" href="./roaming-192.png?v=2" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="./roaming-180.png?v=2">
   <title>Tank Clash Arena</title>
   <style>
     :root {
@@ -1663,7 +1663,7 @@
 </head>
 <body>
   <button id="roamingNews" type="button" hidden aria-label="Dismiss New Update: Roaming">
-    <img src="./roaming-192.png" alt="">
+    <img src="./roaming-192.png?v=2" alt="">
     <span><strong>New Update: Roaming</strong>Beat the level 50 Blue Room AI and it can follow you through doors.</span>
     <b aria-hidden="true">&times;</b>
   </button>
@@ -1699,7 +1699,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.16.4</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.16.5</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -9663,17 +9663,15 @@
         x: WORLD.w / 2,
         y: WORLD.h / 2,
         color: "#437ba9",
-        tankStyle: "heavy",
-        bodyStyle: "heavy",
-        gunStyle: "standard",
-        r: 35,
+        bodyColor: "#4c719e",
+        trackColor: "#26496c",
+        topColor: "#345675",
         hp: 220,
         maxHp: 220,
         speed: 170 * (game.blueRoom?.speedSetting || 1),
         bulletSpeed: 390,
         bulletDamage: 15,
         reloadTime: 1.15,
-        fixedGun: true,
         forceField: game.blueRoom?.phase === "countdown",
         scoreValue: 0
       });
@@ -15038,41 +15036,23 @@
       ctx.restore();
     }
 
-    function drawBlueArmor(tank) {
-      ctx.fillStyle = "#10223e";
-      roundRect(-34, -25, 68, 50, 9); ctx.fill();
+    function drawBlueCircuitry() {
+      ctx.save();
       for (const side of [-1, 1]) {
         ctx.save();
         ctx.scale(1, side);
-        ctx.fillStyle = "#101e34"; roundRect(-37, 18, 74, 16, 7); ctx.fill();
-        ctx.fillStyle = "#49698b"; roundRect(-34, 20, 68, 12, 5); ctx.fill();
-        ctx.fillStyle = "#162e49"; roundRect(-32, 21, 64, 10, 4); ctx.fill();
-        for (let i = -3; i <= 3; i++) {
-          ctx.fillStyle = i % 2 ? "#61f7ff" : "#26698a";
-          roundRect(i * 9 - 3, 23, 6, 6, 2); ctx.fill();
-        }
-        ctx.fillStyle = "#4c719e";
-        ctx.beginPath(); ctx.moveTo(-31, 0); ctx.lineTo(-31, 13); ctx.lineTo(-23, 21);
-        ctx.lineTo(22, 21); ctx.lineTo(31, 12); ctx.lineTo(31, 0); ctx.fill();
-        ctx.fillStyle = "#203c64"; ctx.fillRect(-30, 0, 9, 13);
-        ctx.strokeStyle = "#81a8d1"; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(-25, 17); ctx.lineTo(21, 17); ctx.lineTo(29, 10); ctx.stroke();
-        ctx.strokeStyle = "#38f2ff"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(-27, 6); ctx.lineTo(-22, 6); ctx.lineTo(-14, 14); ctx.lineTo(17, 14); ctx.stroke();
-        ctx.fillStyle = "#93feff"; ctx.beginPath(); ctx.arc(18, 14, 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#203c64";
+        ctx.beginPath(); ctx.moveTo(-23, 0); ctx.lineTo(-23, 12); ctx.lineTo(-16, 19);
+        ctx.lineTo(-13, 19); ctx.lineTo(-13, 0); ctx.fill();
+        ctx.strokeStyle = "#82a8d3"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(11, 18); ctx.lineTo(17, 18); ctx.lineTo(22, 13); ctx.stroke();
+        ctx.strokeStyle = "#38f2ff"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(-21, 5); ctx.lineTo(-18, 5); ctx.lineTo(-12, 11);
+        ctx.lineTo(-12, 14); ctx.lineTo(-9, 17); ctx.lineTo(8, 17); ctx.stroke();
+        ctx.fillStyle = "#83feff"; ctx.beginPath(); ctx.arc(8, 17, 1.8, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
-    }
-
-    function drawBlueTurret() {
-      ctx.fillStyle = "#10223b"; roundRect(-8, -8, 42, 16, 5); ctx.fill();
-      ctx.fillStyle = "#658bb6"; ctx.fillRect(14, -5, 13, 10);
-      ctx.fillStyle = "#00eaff"; roundRect(28, -6, 5, 12, 2); ctx.fill();
-      for (const [radius, color] of [[19, "#102039"], [16, "#7fa3c7"], [13, "#081727"]]) {
-        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.shadowColor = "#00ddff"; ctx.shadowBlur = 5;
-      ctx.fillStyle = "#50faff"; roundRect(-9, -2, 18, 4, 2); ctx.fill();
+      ctx.restore();
     }
 
     function drawTank(tank, part = "all") {
@@ -15094,6 +15074,7 @@
       const bodyStyle = tank.bodyStyle || tank.tankStyle;
       const visualScale = tank.visualScale || 1;
       const splitElectric = electricSplitActive(tank);
+      const blue = tank.aiRole === "blueRoomSubject";
       const heavyVisual = tank.controller !== "human" && (tank.tankStyle === "heavy" || bodyStyle === "heavy");
       if (part !== "turret") {
       if (game.mode !== "blueRoom") {
@@ -15111,9 +15092,7 @@
       ctx.translate(tank.x, tank.y);
       ctx.rotate(tank.bodyAngle);
       ctx.scale(visualScale, visualScale);
-      if (tank.aiRole === "blueRoomSubject") {
-        drawBlueArmor(tank);
-      } else if (tank.fixedGun) {
+      if (tank.fixedGun) {
         ctx.fillStyle = shade(tank.topColor, -.28);
         roundRect(-42, -34, 84, 68, 10);
         ctx.fill();
@@ -15136,14 +15115,14 @@
       } else if (tank.tankStyle === "electric") {
         drawElectricTracks(tank);
       } else {
-        drawTread(heavyVisual ? -37 : -30, heavyVisual ? -31 : -27, tank.trackOffset, tank.trackColor);
-        drawTread(heavyVisual ? -37 : -30, heavyVisual ? 19 : 15, tank.trackOffset, tank.trackColor);
+        drawTread(heavyVisual ? -37 : -30, heavyVisual ? -31 : -27, tank.trackOffset, tank.trackColor, blue);
+        drawTread(heavyVisual ? -37 : -30, heavyVisual ? 19 : 15, tank.trackOffset, tank.trackColor, blue);
       }
       if (tank.tankStyle === "float") {
         drawFloatHull(tank.bodyColor);
       } else if (tank.tankStyle === "electric" && splitElectric) {
         drawElectricSplitArmor(tank);
-      } else if (tank.aiRole !== "blueRoomSubject") {
+      } else {
         ctx.fillStyle = tank.bodyColor;
         roundRect(heavyVisual ? -30 : -24, heavyVisual ? -23 : -20, heavyVisual ? 60 : 48, heavyVisual ? 46 : 40, 7);
         ctx.fill();
@@ -15152,6 +15131,7 @@
         ctx.fillRect(heavyVisual ? 22 : 16, heavyVisual ? -23 : -20, 8, heavyVisual ? 46 : 40);
         ctx.fillStyle = "rgba(255,255,255,.22)";
         ctx.fillRect(-12, -16, 24, 8);
+        if (blue) drawBlueCircuitry();
       }
       if (tank.mineDropper) {
         ctx.fillStyle = "#26364f";
@@ -15199,11 +15179,6 @@
       ctx.translate(tank.x, tank.y);
       ctx.rotate(tank.turretAngle);
       ctx.scale(visualScale, visualScale);
-      if (tank.aiRole === "blueRoomSubject") {
-        drawBlueTurret();
-        ctx.restore();
-        return;
-      }
       ctx.fillStyle = shade(tank.topColor, -.15);
       if (tank.gunStyle === "laser") {
         const hot = tank.laserTime > 0;
@@ -15285,6 +15260,14 @@
         const heavyGun = tank.gunStyle === "heavy";
         roundRect(-8, heavyGun ? -10 : -8, heavyGun ? 56 : 42, heavyGun ? 20 : 16, 6);
         ctx.fill();
+        if (blue) {
+          ctx.save();
+          ctx.clip();
+          ctx.fillStyle = "#4f729d"; ctx.fillRect(14, -6, 12, 12);
+          ctx.fillStyle = "#86a7cb"; ctx.fillRect(14, -3, 12, 6);
+          ctx.fillStyle = "#00eaff"; ctx.fillRect(28, -6, 5, 12);
+          ctx.restore();
+        }
       }
       if (tank.rocketLevel > 0) {
         ctx.fillStyle = "#26364f";
@@ -15295,17 +15278,22 @@
         ctx.fill();
       }
       if (!tank.rocketPod) {
-        ctx.fillStyle = shade(tank.topColor, -.08);
+        ctx.fillStyle = blue ? "#081727" : shade(tank.topColor, -.08);
         ctx.beginPath();
         ctx.arc(0, 0, 14, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = shade(tank.topColor, -.28);
+        ctx.strokeStyle = blue ? "#759ac0" : shade(tank.topColor, -.28);
         ctx.lineWidth = 4;
         ctx.stroke();
-        ctx.fillStyle = "rgba(255,255,255,.18)";
-        ctx.beginPath();
-        ctx.arc(-4, -4, 4, 0, Math.PI * 2);
-        ctx.fill();
+        if (blue) {
+          ctx.shadowColor = "#00ddff"; ctx.shadowBlur = 5;
+          ctx.fillStyle = "#50faff"; roundRect(-2, -8, 4, 16, 2); ctx.fill();
+        } else {
+          ctx.fillStyle = "rgba(255,255,255,.18)";
+          ctx.beginPath();
+          ctx.arc(-4, -4, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -15399,7 +15387,7 @@
       ctx.restore();
     }
 
-    function drawTread(x, y, offset, accent = "#33415c") {
+    function drawTread(x, y, offset, accent = "#33415c", blue = false) {
       ctx.save();
       ctx.fillStyle = "#172033";
       roundRect(x - 2, y - 3, 64, 18, 9);
@@ -15410,7 +15398,8 @@
       ctx.beginPath();
       roundRect(x - 1, y - 2, 62, 16, 8);
       ctx.clip();
-      drawTopDownTreadPads(x + 4, y, 52, 12, offset * .85, 10, 7, "#9fb0c3", "#d7e1ed");
+      drawTopDownTreadPads(x + 4, y, 52, 12, offset * .85, 10, 7,
+        blue ? "#4886aa" : "#9fb0c3", blue ? "#62eeff" : "#d7e1ed");
       ctx.fillStyle = "rgba(20,33,61,.35)";
       ctx.fillRect(x + 5, y + 5, 50, 2);
       ctx.restore();
