@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.3">
+  <meta name="tank-clash-build" content="2026.12.17.4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1703,7 +1703,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.3</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.4</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -3413,7 +3413,7 @@
       Object.assign(tank, { roaming: true, forceField: false, x: BLUE_ROOM_SIZE.w / 2, y: BLUE_ROOM_SIZE.h / 2 });
       const pilot = {
         tank, kind: "blueRoom", mode: "blueRoom", level: 1, next: null, visit: 0, decide: 2,
-        tracks: [], wasLocked: blueDoorLocked(),
+        lastDoor: null, lastRoom: null, trail: 0, wasLocked: blueDoorLocked(),
         startKills: 0, session: { phase: "active", speedSettingUnlocked: true, speedDecisionTimer: 0,
           speedSetting: memory.speedSetting, brain: { skill: 5, tactics: memory.tactics },
           aiDamage: 0, kills: 0 },
@@ -3473,6 +3473,11 @@
       recordBlueVisit(pilot);
       if (from === "blueRoom" && blueDoorLocked()) { pilot.next = null; pilot.crossing = false; return; }
       const door = from === "garage" ? next.via || next.kind : pilot.via || from;
+      // Keep only the last crossing, including which stage was behind the All door.
+      const { kind, mode, level } = from === "garage" ? next : pilot;
+      pilot.lastRoom = { kind, mode, level };
+      pilot.lastDoor = door;
+      pilot.trail = 14;
       const i = game.tanks.indexOf(pilot.tank);
       if (i >= 0) game.tanks.splice(i, 1);
       const scene = linkedWorlds.get(from);
@@ -3495,7 +3500,6 @@
           tank.y = port.y - port.ny * 54;
           tank.bodyAngle = tank.turretAngle = Math.atan2(-port.ny, -port.nx);
         }
-        if (port) addTrackMark(tank);
         pilot.arrival = null;
       }
       if (!game.tanks.includes(tank)) {
@@ -3540,8 +3544,7 @@
         }
         pilot = newBluePilot(account);
       }
-      // Keep the trail outside cached scenes: changing views must not erase or duplicate it.
-      pilot.tracks = pilot.tracks.filter(mark => (mark.life -= dt) > 0);
+      pilot.trail = Math.max(0, pilot.trail - dt);
       const visible = samePilotRoom(pilot, game, active);
       const step = () => {
         placeBluePilot(pilot);
@@ -4238,6 +4241,7 @@
         ctx.strokeStyle = "#9bb0b5"; ctx.lineWidth = Math.max(4, layout.padRadius * .044); ctx.beginPath(); ctx.arc(pad.x, pad.y, layout.padRadius * .8, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = "#fff7df"; ctx.textAlign = "center"; ctx.font = `900 ${clamp(layout.padRadius * .16, 14, 22)}px system-ui`; ctx.fillText(`TANK ${index + 1}`, pad.x, pad.y + layout.padRadius - 21);
       }
+      drawBlueDoorTrail(layout);
       drawGarageSprayers(camera.scale);
       for (let index = 0; index < layout.pads.length; index++) {
         const pad = layout.pads[index], slot = account.tankSlots[index];
@@ -6401,6 +6405,7 @@
       ctx.restore();
       ctx.save();
       ctx.translate(view.x, view.y); ctx.scale(view.scale, view.scale);
+      drawBlueDoorTrail();
       for (const shot of game.bullets) drawBullet(shot);
       drawLasers();
       drawLinkedRoomBeams("playground");
@@ -10468,7 +10473,7 @@
     }
 
     function addTrackMark(tank) {
-      if (tank.tankStyle === "hover" || tank.tankStyle === "float") return;
+      if (game.linkKey || tank.tankStyle === "hover" || tank.tankStyle === "float") return;
       const scale = tank.visualScale || 1;
       const wheels = tank.tankStyle === "wheels";
       const heavy = tank.controller !== "human" && (tank.tankStyle === "heavy" || tank.bodyStyle === "heavy");
@@ -10478,23 +10483,19 @@
         w: 64 * scale, h: 18 * scale
       }));
       const cos = Math.cos(tank.bodyAngle), sin = Math.sin(tank.bodyAngle);
-      const pilot = tank.roaming && currentBluePilot();
-      const marks = pilot ? pilot.tracks : game.trackMarks;
-      const lifetime = pilot ? 12 : 1.35;
       for (const track of tracks) {
         const x = track.x + track.w / 2, y = track.y + track.h / 2;
-        marks.push({
-          route: pilot ? { kind: pilot.kind, mode: pilot.mode, level: pilot.level } : null,
+        game.trackMarks.push({
           x: tank.x + x * cos - y * sin,
           y: tank.y + x * sin + y * cos,
           angle: tank.bodyAngle,
-          life: lifetime,
-          total: lifetime,
-          color: pilot ? "#269cff" : wheels ? "rgba(30, 38, 52, .18)" : "rgba(30, 38, 52, .24)",
-          wheels, scale, width: (pilot ? 12 : 26) * scale, height: track.h
+          life: 1.35,
+          total: 1.35,
+          color: wheels ? "rgba(30, 38, 52, .18)" : "rgba(30, 38, 52, .24)",
+          wheels, scale, width: 26 * scale, height: track.h
         });
       }
-      if (marks.length > 280) marks.splice(0, marks.length - 280);
+      if (game.trackMarks.length > 260) game.trackMarks.splice(0, game.trackMarks.length - 260);
     }
 
     function blockedRaisedEntry(tank, oldX, oldY) {
@@ -13425,6 +13426,7 @@
       drawLinkedRoomBeams(battleConnection());
       for (const strike of game.airstrikes) drawAirstrikeMissile(strike);
       if (game.mode === "siege") drawSiegeEffects();
+      drawBlueDoorTrail();
       for (const tank of game.tanks) if (tank.alive && !tank.capturedById) {
         ctx.save();
         if (game.mode === "blueRoom" && game.blueRoom?.entryTransit && tank.controller === "human") {
@@ -14726,10 +14728,29 @@
       ctx.restore();
     }
 
+    function drawBlueDoorTrail(layout) {
+      const scout = currentBluePilot();
+      if (!scout?.trail) return;
+      const room = activeRoom();
+      const trace = layout ? garagePort(scout.lastDoor, layout)
+        : samePilotRoom(scout.lastRoom, game, room) && roomPort(room);
+      if (trace) {
+        ctx.save();
+        ctx.translate(trace.x, trace.y);
+        ctx.rotate(Math.atan2(trace.ny, trace.nx));
+        ctx.fillStyle = "#46efff";
+        ctx.shadowBlur = 7;
+        ctx.shadowColor = "#00cfff";
+        for (let i = 0; i < 9; i++) {
+          ctx.globalAlpha = Math.min(1, scout.trail / 4) * (1 - i / 10);
+          for (const y of [-28, 17]) ctx.fillRect(-11 - i * 14, y, 6, 11);
+        }
+        ctx.restore();
+      }
+    }
+
     function drawTrackMarks() {
-      const room = activeRoom(), pilot = currentBluePilot();
-      const marks = pilot && room ? game.trackMarks.concat(pilot.tracks.filter(mark => samePilotRoom(mark.route, game, room))) : game.trackMarks;
-      for (const mark of marks) {
+      for (const mark of game.trackMarks) {
         const fade = clamp(mark.life / mark.total, 0, 1);
         ctx.save();
         ctx.translate(mark.x, mark.y);
