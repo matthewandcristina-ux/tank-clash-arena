@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.16.1">
+  <meta name="tank-clash-build" content="2026.12.16.2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1475,19 +1475,32 @@
 
     .garageHud {
       position: absolute;
-      top: max(14px, env(safe-area-inset-top));
-      left: max(14px, env(safe-area-inset-left));
-      display: grid;
-      gap: 3px;
-      padding: 10px 14px;
-      border: 2px solid #8de9ff;
-      border-radius: 6px;
-      background: rgba(20, 33, 61, .92);
-      font-weight: 900;
-      text-transform: uppercase;
+      top: max(8px, env(safe-area-inset-top));
+      left: max(10px, env(safe-area-inset-left));
+      color: #14213d;
+      max-width: calc(100% - 94px);
     }
 
-    .garageHud span { font-size: .76rem; color: #a9c3d1; }
+    @media (max-aspect-ratio: 3/2), (max-width: 740px) {
+      .garageHud { top: max(14dvh, env(safe-area-inset-top)); }
+    }
+
+    @media (max-width: 480px) {
+      #hud.active { display: grid; grid-template-columns: auto 1fr; gap: 5px; }
+      #hud .hudBlock { justify-self: start; }
+      #hud .hudBlock:nth-child(2), #hud .hudBlock:last-child { justify-self: end; }
+      #hud .hudBlock:last-child { grid-column: 2; min-width: 0; }
+      #hud .hudBlock:last-child:has(.currencyLine:nth-child(2)) { grid-column: 1 / -1; }
+    }
+
+    .currencyLine .playerName {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 14ch;
+    }
+
+    .currencyLine { max-width: 100%; }
+    .currencyLine .steelIcon, .currencyLine .tinyGoldenBullet { flex: none; }
 
     .garageSettings {
       position: absolute;
@@ -1621,8 +1634,8 @@
 
     @media (max-width: 600px) {
       #settingsMenu .accountGrid { grid-template-columns: 1fr; }
-      .garageHud { width: calc(100% - 135px); font-size: .82rem; }
-      .garageHud span { line-height: 1.15; overflow-wrap: anywhere; }
+      .currencyLine { gap: 4px; }
+      .currencyLine .playerName { max-width: 8ch; }
       .airScores { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: min(175px, 54vw); }
       .airBack { min-height: 45px; padding: 8px 11px; }
     }
@@ -1651,7 +1664,7 @@
   <div id="roundStatus" aria-live="polite"><strong id="roundStatusTitle"></strong><span id="roundStatusText"></span></div>
 
   <div id="garageUi" class="screen active" aria-label="Tank garage">
-    <div class="garageHud"><strong id="garagePlayerName">Player 1</strong><span id="garageBalance">0 Steel Bucks</span></div>
+    <div class="hudBlock garageHud"><span class="hudTitle">Steel Bucks</span><span id="garageBalance"></span></div>
     <button id="garageSettingsButton" class="smallButton garageSettings" type="button" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12.22 2h-.44a2 2 0 0 0-2 1.72l-.12.87a2 2 0 0 1-1.18 1.52l-.2.09a2 2 0 0 1-1.9-.18l-.7-.54a2 2 0 0 0-2.64.73l-.22.38a2 2 0 0 0 .64 2.65l.7.53a2 2 0 0 1 .72 1.75v.22a2 2 0 0 1-.72 1.75l-.7.53a2 2 0 0 0-.64 2.65l.22.38a2 2 0 0 0 2.64.73l.7-.54a2 2 0 0 1 1.9-.18l.2.09a2 2 0 0 1 1.18 1.52l.12.87a2 2 0 0 0 2 1.72h.44a2 2 0 0 0 2-1.72l.12-.87a2 2 0 0 1 1.18-1.52l.2-.09a2 2 0 0 1 1.9.18l.7.54a2 2 0 0 0 2.64-.73l.22-.38a2 2 0 0 0-.64-2.65l-.7-.53a2 2 0 0 1-.72-1.75v-.22a2 2 0 0 1 .72-1.75l.7-.53a2 2 0 0 0 .64-2.65l-.22-.38a2 2 0 0 0-2.64-.73l-.7.54a2 2 0 0 1-1.9.18l-.2-.09a2 2 0 0 1-1.18-1.52l-.12-.87a2 2 0 0 0-2-1.72Z M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0Z"/></svg></button>
     <div id="garagePadPanel" class="garagePadPanel" aria-live="polite"></div>
     <div id="garageSprayers"></div>
@@ -1670,7 +1683,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.16.1</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.16.2</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2065,7 +2078,6 @@
     let overviewRenderUntil = 0;
     const garageUi = document.getElementById("garageUi");
     const settingsMenu = document.getElementById("settingsMenu");
-    const garagePlayerName = document.getElementById("garagePlayerName");
     const garageBalance = document.getElementById("garageBalance");
     const garagePadPanel = document.getElementById("garagePadPanel");
     const garageSprayers = document.getElementById("garageSprayers");
@@ -2271,8 +2283,9 @@
       cameraB: { x: 0, y: 0, scale: 1 },
       nextModeAfterMessage: null,
       blueRoom: null,
-      roomProjectiles: { garage: [], blueRoom: [] },
-      roomBeams: { garage: {}, blueRoom: {} },
+      roomProjectiles: { garage: [], blueRoom: [], siege: [], arena: [], all: [], playground: [] },
+      roomBeams: { garage: {}, blueRoom: {}, siege: {}, arena: {}, all: {}, playground: {} },
+      doorTrails: [],
       air: null,
       playground: null,
       playgroundHits: 0,
@@ -2573,8 +2586,7 @@
       const account = garageAccount();
       if (!account) return;
       game.shopAccountId = account.id;
-      garagePlayerName.textContent = account.name;
-      garageBalance.textContent = `${account.steelBucks} Steel Bucks  |  ${account.goldenBullets || 0} Golden Bullets`;
+      garageBalance.innerHTML = currencyLine(account);
       renderGarageSprayers(account);
       renderGaragePadActions(account, garageLayout());
     }
@@ -3082,8 +3094,7 @@
       return tank;
     }
 
-    function updateGarageBullets(dt, layout) {
-      if (!game.garage.bullets.length) return;
+    function garageProjectileTargets(layout) {
       const account = garageAccount(), active = account.activeTankSlot;
       const targets = captureTankGroup(game.garage.tank).filter(Boolean);
       if (game.garage.returnFromBattle && targets.length) {
@@ -3098,48 +3109,131 @@
         targets.push({ id: `garage-preview-${i}`, team: "players", x: pad.x, y, r: broken ? 30 : 25,
           alive: !broken, bodyAngle: -Math.PI / 2 });
       }
-      for (const bullet of game.garage.bullets) {
-        bullet.life -= dt;
-        if (bullet.life <= 0) {
-          if (bullet.type === "rocket") explodeRocket(bullet, []);
-          continue;
-        }
-        const x = bullet.x + bullet.vx * dt, y = bullet.y + bullet.vy * dt;
-        const wall = roomRimHit(layout, bullet.x, bullet.y, x, y, bullet.r);
-        const hull = friendlyProjectileImpact(bullet, bullet.x, bullet.y, x, y, targets);
-        const hit = hull && (!wall || hull.t < wall.t) ? hull : wall;
-        if (hit && hit === wall && passRoomProjectile("garage", layout, bullet, wall)) continue;
-        bullet.x = hit?.x ?? x;
-        bullet.y = hit?.y ?? y;
-        if (hit) projectileWallImpact(bullet, []);
-      }
-      game.garage.bullets = game.garage.bullets.filter((bullet) => bullet.life > 0);
+      return targets;
     }
 
-    function roomRimHit(layout, sx, sy, ex, ey, radius = 0) {
-      const min = GARAGE_WALL_DEPTH + radius, maxX = layout.w - min, maxY = layout.h - min;
-      if (ex >= min && ex <= maxX && ey >= min && ey <= maxY) return null;
-      const dx = ex - sx, dy = ey - sy;
-      let t = 1;
-      if (ex < min && dx < 0) t = Math.min(t, (min - sx) / dx);
-      if (ex > maxX && dx > 0) t = Math.min(t, (maxX - sx) / dx);
-      if (ey < min && dy < 0) t = Math.min(t, (min - sy) / dy);
-      if (ey > maxY && dy > 0) t = Math.min(t, (maxY - sy) / dy);
-      t = clamp(t, 0, 1);
-      return { x: clamp(sx + dx * t, min, maxX), y: clamp(sy + dy * t, min, maxY), t };
+    function updateGarageBullets(dt, layout) {
+      if (game.garage.bullets.length) updateBullets(dt, layout);
     }
 
-    function linkedRoomExit(room, hit, vx, vy, radius, layout = garageLayout()) {
-      const door = layout.blueRoomDoor;
+    function battleConnection() {
+      if (game.mode === "air") return null;
+      if (game.mode === "playground") return "playground";
+      if (game.garage.returnDoor === "all") return "all";
+      if (game.mode === "siege" || game.mode === "blueRoom") return game.mode;
+      return "arena";
+    }
+
+    function activeRoom() {
+      if (game.state === "garage" && garageUi.classList.contains("active")) return "garage";
+      if (game.state === "playground" && playgroundScreens.playground.classList.contains("active")) return "playground";
+      return game.state === "playing" ? battleConnection() : null;
+    }
+
+    // An opening has a center on the floor edge and an outward unit normal.
+    // Its tangent is (-ny, nx). Turning the frame preserves speed and incidence.
+    function garagePort(kind, layout) {
+      const door = layout.topDoors.find((item) => item.kind === kind) ||
+        (kind === "playground" && playgroundEntranceOpen() ? layout.playgroundDoor :
+          kind === "tank" ? layout.tankDoor : kind === "upgrade" ? layout.upgradeDoor : null);
       if (!door) return null;
-      const face = GARAGE_WALL_DEPTH + radius, garageX = door.x + door.w / 2;
-      const limit = Math.min(58, door.w / 2 - 10) - radius;
-      if (limit < 0) return null;
-      if (room === "garage" && vy < 0 && Math.abs(hit.y - face) < .01 && Math.abs(hit.x - garageX) <= limit) {
-        return { room: "blueRoom", x: face + .5, y: BLUE_ROOM_DOOR_Y + hit.x - garageX, vx: -vy, vy: vx };
+      const rim = GARAGE_WALL_DEPTH;
+      if (door.side === "top") return { kind, x: door.x + door.w / 2, y: rim, nx: 0, ny: -1,
+        half: door.w / 2 - 10, depth: rim - 7 };
+      const right = door.side === "right";
+      return { kind, x: right ? layout.w - rim : rim, y: door.y + door.h / 2,
+        nx: right ? 1 : -1, ny: 0, half: door.h / 2 - (right ? 7 : 10), depth: rim - 7, square: right };
+    }
+
+    function roomPort(kind) {
+      const loaded = kind === activeRoom();
+      if (kind === "playground") {
+        const room = loaded ? game.playground : null;
+        const bounds = room ? room.tank.playgroundBounds : { x: 0, y: 0, ...PLAYGROUND_SIZE };
+        const depth = room ? room.rim : 8;
+        return { kind, x: bounds.x + depth, y: room?.level.start?.y ?? 330,
+          nx: -1, ny: 0, half: 58, depth, square: true };
       }
-      if (room === "blueRoom" && vx < 0 && Math.abs(hit.x - face) < .01 && Math.abs(hit.y - BLUE_ROOM_DOOR_Y) <= limit) {
-        return { room: "garage", x: garageX + hit.y - BLUE_ROOM_DOOR_Y, y: face + .5, vx: vy, vy: -vx };
+      const door = loaded ? game.entryDoor : null;
+      if (loaded && !door) return null;
+      if (door ? door.side === "landing" : kind === "siege") {
+        return { kind, x: door?.x ?? WORLD_SIEGE.w / 2, y: (door?.y ?? WORLD_SIEGE.h - 97) - 41,
+          nx: 0, ny: 1, half: 62, depth: 82, square: true };
+      }
+      const blue = loaded ? game.mode === "blueRoom" : kind === "blueRoom";
+      const small = loaded ? blue || game.mode === "single" : kind !== "all";
+      const x = small && !blue ? 42 : GARAGE_WALL_DEPTH;
+      return { kind, x, y: door?.y ?? (blue ? BLUE_ROOM_DOOR_Y : WORLD_BASE.h / 2),
+        nx: -1, ny: 0, half: small ? 58 : 85, depth: x - 7 };
+    }
+
+    function roomRimHit(layout, sx, sy, ex, ey, radius = 0, depth = GARAGE_WALL_DEPTH, left = depth) {
+      const minX = (layout.x || 0) + left + radius, minY = (layout.y || 0) + depth + radius;
+      const maxX = (layout.x || 0) + layout.w - depth - radius, maxY = (layout.y || 0) + layout.h - depth - radius;
+      if (ex >= minX && ex <= maxX && ey >= minY && ey <= maxY) return null;
+      const dx = ex - sx, dy = ey - sy;
+      let t = Infinity;
+      if (ex < minX && dx < 0) t = Math.min(t, (minX - sx) / dx);
+      if (ex > maxX && dx > 0) t = Math.min(t, (maxX - sx) / dx);
+      if (ey < minY && dy < 0) t = Math.min(t, (minY - sy) / dy);
+      if (ey > maxY && dy > 0) t = Math.min(t, (maxY - sy) / dy);
+      if (!Number.isFinite(t)) return null;
+      t = clamp(t, 0, 1);
+      const x = clamp(sx + dx * t, minX, maxX), y = clamp(sy + dy * t, minY, maxY);
+      return { x, y, t, rim: true, vertical: x <= minX + .001 || x >= maxX - .001 };
+    }
+
+    function roomBoundaryHit(garage, sx, sy, ex, ey, radius = 0) {
+      if (garage) return roomRimHit(garage, sx, sy, ex, ey, radius);
+      if (game.mode === "playground" && game.playground) {
+        return roomRimHit(game.playground.tank.playgroundBounds, sx, sy, ex, ey, radius, game.playground.rim);
+      }
+      // Secret annexes have their own walls beyond the normal right edge.
+      if (game.sideRoom && Math.max(sx, ex) >= WORLD.w - 42 - radius && ex > sx) return null;
+      if (game.sideRoom && sx > WORLD.w - 42 - radius) return null;
+      const depth = game.mode === "air" || game.arenaMap === "rampCity" ? 0 : battleRimDepth();
+      const rim = roomRimHit(WORLD, sx, sy, ex, ey, radius, depth);
+      if (game.entryDoor?.side === "left" && depth < GARAGE_WALL_DEPTH && game.mode !== "single" && ex < sx && ex < GARAGE_WALL_DEPTH + radius) {
+        const doorHit = roomRimHit(WORLD, sx, sy, ex, ey, radius, depth, GARAGE_WALL_DEPTH);
+        if (doorHit && Math.abs(doorHit.y - game.entryDoor.y) <= 95) return doorHit;
+      }
+      if (game.entryDoor?.side === "landing" && ey > sy && ey >= game.entryDoor.y - 41 - radius) {
+        const port = roomPort(battleConnection());
+        const y = port.y - radius, t = Math.max(0, (y - sy) / (ey - sy)), x = sx + (ex - sx) * t;
+        if (sy < port.y + port.depth && t <= 1 && (!rim || t < rim.t) && Math.abs(x - port.x) <= port.half - radius)
+          return { x, y, t, rim: true, hatch: true };
+      }
+      return rim;
+    }
+
+    function portMotion(port, offset, normal, tangent, radius) {
+      const along = -offset * (port.half - radius);
+      return { x: port.x - port.nx * (radius + .5) - port.ny * along,
+        y: port.y - port.ny * (radius + .5) + port.nx * along,
+        vx: -port.nx * normal + port.ny * tangent, vy: -port.ny * normal - port.nx * tangent };
+    }
+
+    function linkedRoomExit(room, hit, vx, vy, radius, layout) {
+      if (!room) return null;
+      const home = room === "garage";
+      if (!home && (game.entryDoor?.side === "landing" ? !hit.hatch : vx >= 0)) return null;
+      layout ||= garageLayout();
+      const kinds = home ? [...layout.topDoors.map((door) => door.kind), "tank", "upgrade", "playground"] : [room];
+      for (const kind of kinds) {
+        const garage = garagePort(kind, layout);
+        if (!garage) continue;
+        const from = home ? garage : roomPort(kind);
+        if (!from || from.half <= radius) continue;
+        const normal = vx * from.nx + vy * from.ny, tangent = vy * from.nx - vx * from.ny;
+        const dx = hit.x - from.x, dy = hit.y - from.y;
+        const offset = (dy * from.nx - dx * from.ny) / (from.half - radius);
+        if (normal <= 0 || Math.abs(dx * from.nx + dy * from.ny + radius) > .01 || Math.abs(offset) > 1) continue;
+        // The workshop screens are open recesses, not battlefields.
+        if (kind === "tank" || kind === "upgrade") return { from };
+        const to = home ? roomPort(kind) : garage;
+        if (!to || to.half <= radius) continue;
+        return { from, room: home ? kind : "garage", transit: { kind, offset, normal, tangent },
+          ...portMotion(to, offset, normal, tangent, radius) };
       }
       return null;
     }
@@ -3147,67 +3241,103 @@
     function passRoomProjectile(room, layout, bullet, hit) {
       const exit = linkedRoomExit(room, hit, bullet.vx, bullet.vy, bullet.r || 0, layout);
       if (!exit) return false;
-      const { room: destination, ...motion } = exit;
-      game.roomProjectiles[destination].push({ ...bullet, ...motion, angle: Math.atan2(exit.vy, exit.vx),
-        ownerCleared: true, targetId: null, homing: false, highShot: false, skippedWallId: null });
+      const { from, room: destination, ...motion } = exit;
+      game.doorTrails.push({ ...bullet, room, port: from, x: hit.x, y: hit.y, age: 0 });
+      if (destination) game.roomProjectiles[destination].push({ ...bullet, ...motion,
+        angle: Math.atan2(exit.vy, exit.vx), ownerCleared: true, targetId: null, preferredTargetId: null,
+        homing: false, highShot: false, skippedWallId: null, travel: 0, account: garageAccount().id });
       bullet.life = 0;
       return true;
     }
 
+    function arrivalPort(room, shot) {
+      const { kind, offset, normal, tangent } = shot.transit;
+      const port = room === "garage" ? garagePort(kind, garageLayout()) : roomPort(kind);
+      if (!port || port.half <= (shot.r || 0)) return null;
+      Object.assign(shot, portMotion(port, offset, normal, tangent, shot.r || 0));
+      return port;
+    }
+
     function updateLinkedRooms(dt) {
-      if (!game.roomProjectiles.garage.length && !game.roomProjectiles.blueRoom.length &&
-          !Object.keys(game.roomBeams.garage).length && !Object.keys(game.roomBeams.blueRoom).length) return;
-      const active = game.state === "garage" && garageUi.classList.contains("active") ? "garage"
-        : game.state === "playing" && game.mode === "blueRoom" ? "blueRoom" : null;
-      const layout = garageLayout();
-      for (const room of ["garage", "blueRoom"]) {
-        const queue = game.roomProjectiles[room];
-        if (active === room) {
-          (room === "garage" ? game.garage.bullets : game.bullets).push(...queue);
-          queue.length = 0;
-        } else {
-          const bounds = room === "garage" ? layout : BLUE_ROOM_SIZE;
-          game.roomProjectiles[room] = queue.filter((shot) => {
+      if (game.doorTrails.length) game.doorTrails = game.doorTrails.filter((trail) => (trail.age += dt) < .16);
+      const active = activeRoom();
+      for (const room in game.roomProjectiles) {
+        const queue = game.roomProjectiles[room], beams = game.roomBeams[room];
+        for (let i = queue.length - 1; i >= 0; i--) {
+          const shot = queue[i];
+          if (shot.life <= dt || shot.account !== garageAccount().id) { queue.splice(i, 1); continue; }
+          if (active !== room) {
             shot.life -= dt;
-            const x = shot.x + shot.vx * dt, y = shot.y + shot.vy * dt;
-            if (shot.life <= 0 || roomRimHit(bounds, shot.x, shot.y, x, y, shot.r)) return false;
-            shot.x = x; shot.y = y;
-            return true;
-          });
+            shot.travel += dt;
+            shot.x += shot.vx * dt; shot.y += shot.vy * dt;
+            continue;
+          }
+          queue.splice(i, 1);
+          if (!arrivalPort(room, shot)) continue;
+          // Resolve the traveled path against the actual destination layout, never
+          // spawn on the far side of a wall when a stage loads or the view resizes.
+          const garage = room === "garage" ? garageLayout() : null;
+          const store = garage ? game.garage.bullets : game.bullets;
+          const targets = garage ? garageProjectileTargets(garage) : game.tanks;
+          const elapsed = shot.travel;
+          shot.life += elapsed;
+          delete shot.travel;
+          delete shot.transit;
+          if (elapsed > 0) {
+            if (room === "playground") stepPlaygroundShot(game.playground, shot, elapsed);
+            else advanceBullet(shot, elapsed, garage, targets);
+          }
+          if (shot.life > 0) store.push(shot);
         }
-        for (const [id, beam] of Object.entries(game.roomBeams[room])) {
-          beam.life -= dt;
-          if (beam.life <= 0) delete game.roomBeams[room][id];
-          else if (active === room) updateLinkedRoomBeam(room, layout, beam, dt);
+        for (const id in beams) {
+          const beam = beams[id];
+          // Keep the last flash in the doorway while the same shooter crosses it.
+          // Don't extend it while waiting in a menu or start prompt.
+          const transit = game.garage.doorTransit;
+          const crossing = active === "garage" && transit?.direction === "in" && !transit.promptShown &&
+            transit.kind === room && game.garage.tank?.id === id;
+          const returning = room === "garage" && game.roundExit?.doorTransit?.id === id;
+          if (!crossing && !returning) beam.life -= dt;
+          if (beam.life <= 0 || beam.account !== garageAccount().id) delete beams[id];
+          else if (active === room) updateLinkedRoomBeam(room, beam, dt);
         }
       }
     }
 
     function passRoomLaser(room, tank, hit, direction) {
       const exit = linkedRoomExit(room, hit, direction.x, direction.y, 0);
-      if (!exit) return false;
-      const { room: destination, ...motion } = exit;
-      game.roomBeams[destination][tank.id] = { ...motion, life: .12,
-        source: { id: tank.id, team: tank.team, bulletDamage: tank.bulletDamage, laserLevel: tank.laserLevel },
-        shrinkTime: tank.shrinkTime };
-      return true;
+      if (!exit) return null;
+      const { from, room: destination, ...motion } = exit;
+      if (destination) game.roomBeams[destination][tank.id] = { ...motion, life: .12, account: garageAccount().id,
+        source: { id: tank.id, team: tank.team, bulletDamage: tank.bulletDamage, laserLevel: tank.laserLevel,
+          garageWorld: destination === "garage", linked: true }, shrinkTime: tank.shrinkTime };
+      return from;
     }
 
-    function updateLinkedRoomBeam(room, layout, beam, dt) {
-      const bounds = room === "garage" ? layout : BLUE_ROOM_SIZE;
-      const range = Math.hypot(bounds.w, bounds.h);
-      const ex = beam.x + beam.vx * range, ey = beam.y + beam.vy * range;
-      const wall = roomRimHit(bounds, beam.x, beam.y, ex, ey);
-      const target = room === "blueRoom" ? laserTankBlocker(beam.source, beam.x, beam.y, ex, ey) : null;
-      const end = target && (!wall || target.t < wall.t) ? target : wall || { x: ex, y: ey };
-      beam.segment = { x1: beam.x, y1: beam.y, x2: end.x, y2: end.y };
-      if (end.tank) damageLaserTarget(beam.source, end.tank, dt);
+    function updateLinkedRoomBeam(room, beam, dt) {
+      const port = arrivalPort(room, beam);
+      if (!port) return;
+      const direction = { x: beam.vx, y: beam.vy };
+      const segments = room === "playground" ? tracePlaygroundLaser(game.playground, beam, direction, beam.source)
+        : traceLaserBeam(beam.source, beam, direction, dt);
+      beam.segment = segments[0];
+      beam.segment.entryPort = port;
+      beam.segments = segments;
     }
 
     function drawLinkedRoomBeams(room) {
-      drawTankLasers(Object.values(game.roomBeams[room]).filter((beam) => beam.segment).map((beam) => ({
-        alive: true, laserGun: true, laserTime: beam.life, shrinkTime: beam.shrinkTime, laserSegments: [beam.segment]
+      if (!room) return;
+      drawTankLasers(Object.values(game.roomBeams[room]).filter((beam) => beam.segments).map((beam) => ({
+        alive: true, laserGun: true, laserTime: beam.life, shrinkTime: beam.shrinkTime, laserSegments: beam.segments
       })));
+      for (const trail of game.doorTrails) {
+        if (trail.room !== room) continue;
+        ctx.save();
+        clipShotPort(trail.port);
+        ctx.globalAlpha = 1 - trail.age / .16;
+        drawBullet({ ...trail, x: trail.x + trail.vx * trail.age, y: trail.y + trail.vy * trail.age });
+        ctx.restore();
+      }
     }
 
     function friendlyProjectileImpact(bullet, sx, sy, ex, ey, tanks, wrecks = []) {
@@ -3265,6 +3395,8 @@
       if (slot.repairPending) game.garage.returnFromBattle = true;
       const broken = game.garage.returnFromBattle && !tankSlotAvailable(slot);
       if (game.garage.doorTransit) {
+        updateGarageBullets(dt, layout);
+        updateParticles(dt);
         updateGarageDoorTransit(syncGarageTank(account, slot), layout, dt);
         return;
       }
@@ -3292,6 +3424,7 @@
         if (Math.hypot(move.x, move.y) > .05) game.garage.lookAt = null;
       }
       updateGarageBullets(dt, layout);
+      updateLaserChargeButtons();
       updateAirstrikeAim(dt);
       updateAirstrikes(dt);
       updateParticles(dt);
@@ -4543,7 +4676,7 @@
         echo: true, title: "Echo Shift: Second Self", width: 1100, height: 660, compact: true,
         start: { x: 123, y: 330 }, exit: { x: 990, y: 468 },
         walls: [...playgroundPartition(548, 270, 403), ...playgroundPartition(859, 403, 533),
-          playgroundWall(336, 247, 100, 43), playgroundWall(651, 278, 105, 42)],
+          playgroundWall(336, 247, 100, 43), playgroundWall(674, 278, 82, 42)],
         gates: [playgroundGate(548, 270, 403, "A", "B"), playgroundGate(859, 403, 533, "C", "D")],
         plates: [
           playgroundPlate("A", 266, 164, "echo"), playgroundPlate("B", 455, 443, "pilotTimer", 1.9),
@@ -5327,47 +5460,85 @@
       return false;
     }
 
-    function updatePlaygroundShots(room, dt) {
-      for (const shot of game.bullets) {
-        if (room.tank.trackingRockets && shot.type === "rocket") {
-          const target = room.relays.filter((relay) => playgroundVisible(room, relay) && !room.signals[relay.id])
-            .sort((a, b) => Math.hypot(a.x - shot.x, a.y - shot.y) - Math.hypot(b.x - shot.x, b.y - shot.y))[0];
-          if (target) {
-            const speed = Math.hypot(shot.vx, shot.vy);
-            const angle = lerpAngle(Math.atan2(shot.vy, shot.vx), Math.atan2(target.y - shot.y, target.x - shot.x), clamp(dt * 5, 0, 1));
-            shot.vx = Math.cos(angle) * speed; shot.vy = Math.sin(angle) * speed; shot.angle = angle;
-          }
+    function stepPlaygroundShot(room, shot, dt) {
+      if (room.tank.trackingRockets && shot.type === "rocket") {
+        const target = room.relays.filter((relay) => playgroundVisible(room, relay) && !room.signals[relay.id])
+          .sort((a, b) => Math.hypot(a.x - shot.x, a.y - shot.y) - Math.hypot(b.x - shot.x, b.y - shot.y))[0];
+        if (target) {
+          const speed = Math.hypot(shot.vx, shot.vy);
+          const angle = lerpAngle(Math.atan2(shot.vy, shot.vx), Math.atan2(target.y - shot.y, target.x - shot.x), clamp(dt * 5, 0, 1));
+          shot.vx = Math.cos(angle) * speed; shot.vy = Math.sin(angle) * speed; shot.angle = angle;
         }
-        const length = Math.hypot(shot.vx, shot.vy) * dt;
-      const steps = Math.max(1, Math.ceil(length / 5));
-        for (let i = 0; i < steps && shot.life > 0; i++) {
-          const x = shot.x, y = shot.y;
-          shot.x += shot.vx * dt / steps; shot.y += shot.vy * dt / steps;
-          if (bouncePlaygroundShot(room, shot, x, y)) continue;
-          if (playgroundShotBlocked(room, shot)) {
-            projectileWallImpact(shot, []);
-            break;
-          }
-          if (room.crates.some((crate) => Math.hypot(crate.x - shot.x, crate.y - shot.y) < 22)) {
-            shot.life = 0;
-            burst(shot.x, shot.y, "#efcf9b", 4, 75);
-            break;
-          }
-          const relay = room.relays.find((item) => playgroundVisible(room, item) &&
-            (!item.bank || shot.playgroundBounce) && Math.hypot(item.x - shot.x, item.y - shot.y) <= 23 + shot.r);
-          if (relay) {
-            if (relay.kind !== "flip" || room.elapsed >= (room.nextFlip || 0)) {
-              hitPlaygroundRelay(room, relay);
-              if (relay.kind === "flip") room.nextFlip = room.elapsed + .32;
-            }
-            shot.life = 0;
-            break;
-          }
-        }
-        shot.life -= dt;
       }
-      game.bullets = game.bullets.filter((shot) => shot.life > 0 &&
-        pointInRect(shot.x, shot.y, room.tank.playgroundBounds));
+      const length = Math.hypot(shot.vx, shot.vy) * dt;
+      const steps = Math.max(1, Math.ceil(length / 5));
+      for (let i = 0; i < steps && shot.life > 0; i++) {
+        const x = shot.x, y = shot.y;
+        shot.x += shot.vx * dt / steps; shot.y += shot.vy * dt / steps;
+        if (bouncePlaygroundShot(room, shot, x, y)) continue;
+        if (hitRoomSurface(shot, x, y, null, game.tanks)) break;
+        if (playgroundShotBlocked(room, shot)) {
+          projectileWallImpact(shot, []);
+          break;
+        }
+        if (room.crates.some((crate) => Math.hypot(crate.x - shot.x, crate.y - shot.y) < 22)) {
+          shot.life = 0;
+          burst(shot.x, shot.y, "#efcf9b", 4, 75);
+          break;
+        }
+        const relay = room.relays.find((item) => playgroundVisible(room, item) &&
+          (!item.bank || shot.playgroundBounce) && Math.hypot(item.x - shot.x, item.y - shot.y) <= 23 + shot.r);
+        if (relay) {
+          if (relay.kind !== "flip" || room.elapsed >= (room.nextFlip || 0)) {
+            hitPlaygroundRelay(room, relay);
+            if (relay.kind === "flip") room.nextFlip = room.elapsed + .32;
+          }
+          shot.life = 0;
+          break;
+        }
+      }
+      shot.life -= dt;
+    }
+
+    function updatePlaygroundShots(room, dt) {
+      for (const shot of game.bullets) stepPlaygroundShot(room, shot, dt);
+      collideBullets(game.bullets, []);
+      game.bullets = game.bullets.filter((shot) => shot.life > 0);
+    }
+
+    function tracePlaygroundLaser(room, start, direction, source) {
+      const beam = { x: start.x, y: start.y, r: 3, vx: direction.x * 5, vy: direction.y * 5 };
+      const bounds = room.tank.playgroundBounds;
+      const segments = [];
+      let segment = { x1: start.x, y1: start.y };
+      segments.push(segment);
+      let lit = null;
+      const steps = Math.ceil(Math.hypot(bounds.w, bounds.h) * 2 / 5);
+      for (let i = 0; i < steps; i++) {
+        const x = beam.x, y = beam.y;
+        beam.x += beam.vx; beam.y += beam.vy;
+        if (bouncePlaygroundShot(room, beam, x, y)) {
+          segment.x2 = beam.x; segment.y2 = beam.y;
+          segment = { x1: beam.x, y1: beam.y };
+          segments.push(segment);
+        }
+        const rim = roomBoundaryHit(null, x, y, beam.x, beam.y);
+        segment.x2 = rim?.x ?? beam.x; segment.y2 = rim?.y ?? beam.y;
+        if (rim) {
+          if (!source.linked) segment.exitPort = passRoomLaser("playground", source, rim, { x: beam.vx / 5, y: beam.vy / 5 });
+          break;
+        }
+        if (playgroundShotBlocked(room, beam) || room.crates.some((crate) => Math.hypot(crate.x - beam.x, crate.y - beam.y) < 22)) break;
+        const relay = room.relays.find((item) => playgroundVisible(room, item) && (!item.bank || beam.playgroundBounce) &&
+          Math.hypot(item.x - beam.x, item.y - beam.y) < 26);
+        if (relay) {
+          if (source.laserRelay !== relay.id) hitPlaygroundRelay(room, relay);
+          lit = relay.id;
+          break;
+        }
+      }
+      source.laserRelay = lit;
+      return segments;
     }
 
     function updatePlayground(dt) {
@@ -5401,30 +5572,10 @@
         tank.laserSegments = [];
         if (tank.laserTime > 0) {
           tank.laserTime = Math.max(0, tank.laserTime - dt);
-          const start = laserMuzzle(tank), beam = { ...start, r: 3, vx: Math.cos(tank.turretAngle) * 900, vy: Math.sin(tank.turretAngle) * 900 };
-          let segment = { x1: start.x, y1: start.y, x2: start.x, y2: start.y };
-          tank.laserSegments.push(segment);
-          for (let i = 0; i < 260; i++) {
-            const x = beam.x, y = beam.y;
-            beam.x += beam.vx / 180; beam.y += beam.vy / 180;
-            if (bouncePlaygroundShot(room, beam, x, y)) {
-              segment.x2 = beam.x; segment.y2 = beam.y;
-              segment = { x1: beam.x, y1: beam.y, x2: beam.x, y2: beam.y }; tank.laserSegments.push(segment);
-            }
-            segment.x2 = beam.x; segment.y2 = beam.y;
-            if (!pointInRect(beam.x, beam.y, tank.playgroundBounds) || playgroundShotBlocked(room, beam) ||
-              room.crates.some((crate) => Math.hypot(crate.x - beam.x, crate.y - beam.y) < 22)) break;
-            const relay = room.relays.find((item) => playgroundVisible(room, item) && (!item.bank || beam.playgroundBounce) &&
-              Math.hypot(item.x - beam.x, item.y - beam.y) < 26);
-            if (relay) {
-              if (room.laserRelay !== relay.id) hitPlaygroundRelay(room, relay);
-              room.laserRelay = relay.id;
-              break;
-            }
-            if (i === 259) room.laserRelay = null;
-          }
+          tank.laserSegments = tracePlaygroundLaser(room, laserMuzzle(tank),
+            { x: Math.cos(tank.turretAngle), y: Math.sin(tank.turretAngle) }, tank);
           if (!tank.laserTime) finishLaserUse(tank);
-        } else room.laserRelay = null;
+        } else tank.laserRelay = null;
       } else if (held) {
         if (tank.rocketPod && tank.reload <= 0) { fireRocket(tank, Math.cos(tank.turretAngle), Math.sin(tank.turretAngle)); tank.reload = tank.reloadTime; }
         else fire(tank);
@@ -5558,13 +5709,14 @@
         ? { x: 0, y: 0, w: WORLD.w, h: WORLD.h }
         : { x: -x / scale, y: -y / scale, w: innerWidth / scale, h: innerHeight / scale };
       room.tank.playgroundBounds = bounds;
+      room.rim = 8 / scale;
       // Continue the divider walls into the new floor so closed gates cannot be bypassed.
       room.walls = room.level.walls.map((wall) => {
         const top = wall.y === 0 ? bounds.y : wall.y;
         const bottom = wall.y + wall.h === WORLD.h ? bounds.y + bounds.h : wall.y + wall.h;
         return { ...wall, y: top, h: bottom - top };
       });
-      clampTankToBounds(room.tank, bounds, 44);
+      clampTankToBounds(room.tank, bounds, room.rim);
       for (const crate of room.crates) {
         crate.x = clamp(crate.x, bounds.x + 44, bounds.x + bounds.w - 44);
         crate.y = clamp(crate.y, bounds.y + 44, bounds.y + bounds.h - 44);
@@ -5692,6 +5844,10 @@
     function drawPlayground() {
       const room = game.playground, view = playgroundView();
       ctx.fillStyle = PLAYGROUND_WALL_COLOR; ctx.fillRect(0, 0, innerWidth, innerHeight);
+      const port = roomPort("playground");
+      ctx.fillStyle = "#020609";
+      ctx.fillRect(view.x + (port.x - port.depth) * view.scale, view.y + (port.y - port.half) * view.scale,
+        port.depth * view.scale, port.half * 2 * view.scale);
       ctx.save();
       if (room.level.compact) roundRect(view.x + 8, view.y + 8, WORLD.w * view.scale - 16, WORLD.h * view.scale - 16, 18);
       else roundRect(8, 8, innerWidth - 16, innerHeight - 16, 18);
@@ -5761,8 +5917,12 @@
         ctx.fillStyle = "#deb17a"; ctx.fillRect(crate.x - 16, crate.y - 16, 32, 32);
         ctx.strokeStyle = "#986344"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(crate.x - 13, crate.y + 13); ctx.lineTo(crate.x + 13, crate.y - 13); ctx.stroke();
       }
+      ctx.restore();
+      ctx.save();
+      ctx.translate(view.x, view.y); ctx.scale(view.scale, view.scale);
       for (const shot of game.bullets) drawBullet(shot);
       drawTankLasers([room.tank]);
+      drawLinkedRoomBeams("playground");
       for (const strike of game.airstrikes) drawAirstrikeMissile(strike);
       if (game.airstrikeAim) drawAirstrikeAim(game.airstrikeAim);
       if (room.echo?.tank) {
@@ -6390,7 +6550,6 @@
       game.steelBucks = account.steelBucks;
       game.upgrades = account.upgrades;
       game.tankBay = account.tankBay;
-      hudBucks.textContent = game.steelBucks;
     }
 
     function saveShopAccount() {
@@ -6933,7 +7092,6 @@
       const mineDestroyerCost = upgradeCost("mineDestroyer");
       const paintCost = upgradeCost("paint");
       const repairDroneCost = upgradeCost("repairDrone");
-      hudBucks.textContent = game.steelBucks;
       upgradeBucksText.textContent = `${account.name} Steel Bucks: ${game.steelBucks}`;
       damageUpgradeText.textContent = `Level ${game.upgrades.damage}/3 - Shell damage +${game.upgrades.damage * 8}.`;
       armorUpgradeText.textContent = `Level ${game.upgrades.armor}/7 - +${game.upgrades.armor} hull hit${game.upgrades.armor === 1 ? "" : "s"}, with extra armor plates.`;
@@ -7005,6 +7163,10 @@
       if (type === "mineDestroyer") renderTankBay();
     }
 
+    function playersForMode(mode) {
+      return isSoloMode(mode) ? [garageAccount()] : selectedAccounts();
+    }
+
     function requestStartGame(mode, level = null) {
       if (!isSoloMode(mode) && selectedAccounts().length < 2) {
         showScreen("main");
@@ -7018,7 +7180,7 @@
         startGame("siege", 1, []);
         return;
       }
-      const players = isSoloMode(mode) ? [selectedAccounts()[0]] : selectedAccounts();
+      const players = playersForMode(mode);
       if (!ensureTankSlotsReady(players, mode)) return;
       game.pendingStart = { mode, level };
       game.goldenInstallSelected = false;
@@ -7040,7 +7202,7 @@
     function toggleGoldenInstall() {
       const pending = game.pendingStart;
       if (!pending) return;
-      const players = isSoloMode(pending.mode) ? [selectedAccounts()[0]] : selectedAccounts();
+      const players = playersForMode(pending.mode);
       if (!players.some((account) => account.goldenBullets > 0)) return;
       game.goldenInstallSelected = !game.goldenInstallSelected;
       updateGoldenInstallButton();
@@ -7048,7 +7210,7 @@
 
     function updateGoldenInstallButton() {
       const pending = game.pendingStart;
-      const players = pending ? (isSoloMode(pending.mode) ? [selectedAccounts()[0]] : selectedAccounts()) : [];
+      const players = pending ? playersForMode(pending.mode) : [];
       const canInstall = players.some((account) => account.goldenBullets > 0);
       equipGoldenButton.disabled = !canInstall;
       equipGoldenButton.classList.toggle("installed", canInstall && game.goldenInstallSelected);
@@ -7060,7 +7222,7 @@
       const pending = game.pendingStart;
       if (!pending) return;
       game.pendingStart = null;
-      const players = isSoloMode(pending.mode) ? [selectedAccounts()[0]] : selectedAccounts();
+      const players = playersForMode(pending.mode);
       const equippedIds = [];
       if (game.goldenInstallSelected) {
         for (const account of players) {
@@ -7082,7 +7244,7 @@
         showScreen("main");
         return;
       }
-      const startingPlayers = isSoloMode(mode) ? [mode === "siege" || mode === "blueRoom" ? garageAccount() : selectedAccounts()[0]] : selectedAccounts();
+      const startingPlayers = playersForMode(mode);
       if (!ensureTankSlotsReady(startingPlayers, mode)) return;
       game.garage.doorTransit = null;
       game.mode = mode;
@@ -7256,14 +7418,18 @@
       WORLD.h = WORLD_BASE.h;
     }
 
-    function updateCurrencyHud() {
-      const accounts = game.activePlayers.length ? game.activePlayers : [activeShopAccount()];
-      hudBucks.innerHTML = accounts.map((account) => `
-        <span class="currencyLine">${escapeHtml(account.name)}:
+    function currencyLine(account) {
+      return `
+        <span class="currencyLine"><span class="playerName">${escapeHtml(account.name)}:</span>
           <span class="steelIcon" aria-hidden="true"></span>${account.steelBucks}
           <span class="tinyGoldenBullet" aria-hidden="true"></span>${account.goldenBullets || 0}
         </span>
-      `).join(" ");
+      `;
+    }
+
+    function updateCurrencyHud() {
+      const accounts = game.activePlayers.length ? game.activePlayers : [activeShopAccount()];
+      hudBucks.innerHTML = accounts.map(currencyLine).join(" ");
     }
 
     function shouldSpinMap(mode) {
@@ -8857,7 +9023,7 @@
         break;
       }
       if (tank.electricSplitTime <= 0) {
-        if (game.sideRoom && pointInRect(tank.x, tank.y, game.sideRoom.corridor) && collidesTank(tank)) {
+        if (!tank.garageWorld && game.sideRoom && pointInRect(tank.x, tank.y, game.sideRoom.corridor) && collidesTank(tank)) {
           tank.electricSplitTime = .1;
           return;
         }
@@ -9141,7 +9307,7 @@
 
     function updateHumanTank(tank, dt) {
       if (game.roundExit?.doorTransit?.id === tank.id) { tank.vx = 0; tank.vy = 0; return; }
-      if (game.mode === "blueRoom" && game.blueRoom?.entryTransit) {
+      if (!tank.garageWorld && game.mode === "blueRoom" && game.blueRoom?.entryTransit) {
         const entry = game.blueRoom.entryTransit;
         entry.time = Math.min(.85, entry.time + dt);
         const progress = entry.time / .85, ease = progress * progress * (3 - 2 * progress);
@@ -9595,30 +9761,25 @@
       };
     }
 
+    function battleRimDepth() {
+      if (game.mode === "blueRoom") return GARAGE_WALL_DEPTH;
+      if (game.mode === "playground" && game.playground) return game.playground.rim;
+      return game.mode === "single" || game.mode === "team" ? 42 : 44;
+    }
+
     function clampTankToBounds(tank, bounds, edge, recess = 0) {
-      const x = bounds.x ?? 0, y = bounds.y ?? 0, inset = tank.r + edge;
-      if (tank.garageWorld) {
-        const { left, right, top, bottom } = tankWallExtents(tank);
-        tank.x = clamp(tank.x, x + edge - left, x + bounds.w - edge + recess - right);
-        tank.y = clamp(tank.y, y + edge - top, y + bounds.h - edge - bottom);
-        return;
-      }
-      if (!tank.garageWorld && game.mode !== "playground") {
-        const { left, right, top, bottom } = tankWallExtents(tank);
-        const inPracticeDoor = ["single", "blueRoom"].includes(game.mode) && game.entryDoor?.side === "left" &&
-          Math.abs(tank.y - game.entryDoor.y) <= Math.max(20, 60 - tank.r) &&
-          (tank.controller === "human" || tank.capturedById);
-        const vault = game.sideRoom;
-        const inVaultLane = vault && tank.x > WORLD.w - 130 && Math.abs(tank.y - vault.centerY) <= vault.hall;
-        const inVault = vault && tank.x >= WORLD.w - 42 && pointInRect(tank.x, tank.y, vault.area);
-        const rightEdge = (inVaultLane || inVault) && (tank.controller === "human" || tank.optionalSecret || tank.capturedById)
-          ? vault.area.x + vault.area.w : x + bounds.w;
-        tank.x = clamp(tank.x, x + (inPracticeDoor ? 0 : edge) - left, rightEdge - (inVault ? 34 : edge) + recess - right);
-        tank.y = clamp(tank.y, y + edge - top, y + bounds.h - edge - bottom);
-        return;
-      }
-      tank.x = clamp(tank.x, x + inset, x + bounds.w - inset + recess);
-      tank.y = clamp(tank.y, y + inset, y + bounds.h - inset);
+      const x = bounds.x ?? 0, y = bounds.y ?? 0;
+      const { left, right, top, bottom } = tankWallExtents(tank);
+      const inPracticeDoor = !tank.garageWorld && ["single", "blueRoom"].includes(game.mode) &&
+        game.entryDoor?.side === "left" && Math.abs(tank.y - game.entryDoor.y) <= Math.max(20, 60 - tank.r) &&
+        (tank.controller === "human" || tank.capturedById);
+      const vault = !tank.garageWorld && game.sideRoom;
+      const inVaultLane = vault && tank.x > WORLD.w - 130 && Math.abs(tank.y - vault.centerY) <= vault.hall;
+      const inVault = vault && tank.x >= WORLD.w - 42 && pointInRect(tank.x, tank.y, vault.area);
+      const rightEdge = (inVaultLane || inVault) && (tank.controller === "human" || tank.optionalSecret || tank.capturedById)
+        ? vault.area.x + vault.area.w : x + bounds.w;
+      tank.x = clamp(tank.x, x + (inPracticeDoor ? 0 : edge) - left, rightEdge - (inVault ? 34 : edge) + recess - right);
+      tank.y = clamp(tank.y, y + edge - top, y + bounds.h - edge - bottom);
     }
 
     function moveTank(tank, x, y, dt) {
@@ -9648,7 +9809,7 @@
       tank.y += tank.vy * dt;
       if (!garageWorld && collidesTank(tank)) tank.y = oldY;
       const bounds = garageWorld ? garageLayout() : tank.playgroundBounds || WORLD;
-      const edge = garageWorld || game.mode === "blueRoom" ? GARAGE_WALL_DEPTH : 44;
+      const edge = garageWorld ? GARAGE_WALL_DEPTH : battleRimDepth();
       const hatchRecess = garageWorld && playgroundEntranceLane(bounds.playgroundDoor, tank.y, tank.r) &&
         playgroundEntranceOpen() && game.playgroundDoorOpenDelay <= 0 ? edge + 2 + Math.max(0, tankWallExtents(tank).right - tank.r) : 0;
       clampTankToBounds(tank, bounds, edge, hatchRecess);
@@ -9847,6 +10008,10 @@
     }
 
     function resolveTankObstacleOverlap(tank) {
+      if (tank.garageWorld) {
+        clampTankToBounds(tank, garageLayout(), GARAGE_WALL_DEPTH);
+        return;
+      }
       for (let pass = 0; pass < 8; pass++) {
         let best = null;
         const hitboxes = tankCollisionHitboxes(tank);
@@ -9861,7 +10026,7 @@
         if (!best) return;
         tank.x += best.x;
         tank.y += best.y;
-        clampTankToBounds(tank, tank.playgroundBounds || WORLD, 44);
+        clampTankToBounds(tank, tank.playgroundBounds || WORLD, battleRimDepth());
       }
     }
 
@@ -10005,7 +10170,7 @@
     function tankWallShape(tank) {
       if (!tank.alive) return { boxes: [{ x: -31, y: -24, w: 62, h: 48 }], angle: tank.bodyAngle || 0 };
       if (electricSplitActive(tank)) return { boxes: electricTrackLocalHitboxes(tank), angle: tank.bodyAngle || 0 };
-      if ((tank.garageWorld || game.mode !== "playground") && !tank.fixedGun && !tank.tankStyle?.match(/heavy|hover|wheels|float/) && tank.bodyStyle !== "heavy") {
+      if (!tank.fixedGun && !tank.tankStyle?.match(/heavy|hover|wheels|float/) && tank.bodyStyle !== "heavy") {
         const scale = tank.visualScale || 1;
         const boxes = [{ x: -24, y: -20, w: 48, h: 40 }, { x: -32, y: -30, w: 64, h: 18 }, { x: -32, y: 12, w: 64, h: 18 }]
           .map((box) => ({ x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale }));
@@ -10256,7 +10421,7 @@
         playGoldenFireSound();
       }
       const count = goldenShot ? 1 : tank.shellCount || 1;
-      const raisedId = currentRaisedTerrainId(tank.x, tank.y);
+      const raisedId = tank.garageWorld ? null : currentRaisedTerrainId(tank.x, tank.y);
       const bossShell = tank.aiRole === "boss10" || tank.aiRole === "boss20" || tank.aiRole === "boss30";
       const muzzles = electricTrackWeaponMuzzles(tank, 34, shotAngle);
       for (const muzzle of muzzles) {
@@ -10403,8 +10568,8 @@
           life: 2.35,
           team: tank.team,
           owner: tank.id,
-          highShot: !!currentRaisedTerrainId(tank.x, tank.y),
-          skippedWallId: currentRaisedTerrainId(tank.x, tank.y),
+          highShot: !tank.garageWorld && !!currentRaisedTerrainId(tank.x, tank.y),
+          skippedWallId: tank.garageWorld ? null : currentRaisedTerrainId(tank.x, tank.y),
           proximityRadius: tank.rocketProximity || 10,
           damage: tank.rocketDamage || 95
         });
@@ -10551,144 +10716,156 @@
       return true;
     }
 
-    function updateBullets(dt) {
-      for (const bullet of game.bullets) {
-        bullet.life -= dt;
-        if (bullet.himarsRocket && bullet.tracking) {
-          const target = nearbyRocketTarget(bullet);
-          bullet.homing = !!target;
-          if (target) bullet.targetId = target.id;
-        }
-        if (bullet.homing && bullet.targetId) {
-          const target = game.tanks.find((tank) => tank.id === bullet.targetId && tank.alive && !sameTeam(tank.team, bullet.team));
-          if (target) {
-            const speed = Math.hypot(bullet.vx, bullet.vy) || 470;
-            const currentAngle = Math.atan2(bullet.vy, bullet.vx);
-            const wantedAngle = Math.atan2(target.y + target.vy * .22 - bullet.y, target.x + target.vx * .22 - bullet.x);
-            const angle = lerpAngle(currentAngle, wantedAngle, clamp((bullet.turnRate || 5) * dt, 0, 1));
-            bullet.vx = Math.cos(angle) * speed;
-            bullet.vy = Math.sin(angle) * speed;
-          }
-        }
-        const previousX = bullet.x;
-        const previousY = bullet.y;
-        bullet.x += bullet.vx * dt;
-        bullet.y += bullet.vy * dt;
-        bullet.angle = Math.atan2(bullet.vy, bullet.vx);
-        if (blueRoomShieldRicochet(bullet, previousX, previousY)) {
-          bullet.angle = Math.atan2(bullet.vy, bullet.vx);
-        }
-        if (game.mode === "blueRoom" && bullet.life > 0) {
-          const wall = roomRimHit(WORLD, previousX, previousY, bullet.x, bullet.y, bullet.r);
-          const hull = friendlyProjectileImpact(bullet, previousX, previousY, bullet.x, bullet.y, game.tanks, game.wrecks);
-          const hit = hull && (!wall || hull.t < wall.t) ? hull : wall;
-          if (hit) {
-            if (hit === wall && passRoomProjectile("blueRoom", undefined, bullet, wall)) continue;
-            bullet.x = hit.x;
-            bullet.y = hit.y;
-            if (hit === hull) projectileWallImpact(bullet, []);
-            else projectileWallImpact(bullet);
-            continue;
-          }
-        }
-        if (!pointInBattleWorld(bullet.x, bullet.y)) bullet.life = 0;
-        if (bullet.type === "rocket" && bullet.life <= 0) explodeRocket(bullet);
-        if (!bullet.highShot && bullet.skippedWallId === null && bulletTouchesRamp(bullet, previousX, previousY)) {
-          bullet.highShot = true;
-        }
+    function updateBullets(dt, garage = null) {
+      const store = garage ? game.garage : game;
+      const targets = garage ? garageProjectileTargets(garage) : game.tanks;
+      for (const bullet of store.bullets) {
+        advanceBullet(bullet, dt, garage, targets);
+      }
+      collideBullets(store.bullets, garage ? [] : targets);
+      store.bullets = store.bullets.filter((bullet) => bullet.life > 0);
+    }
 
-        for (let i = 0; i < game.terrain.length; i++) {
-          if (bullet.ignoreObstacles) continue;
-          const terrain = game.terrain[i];
-          if (terrain.kind !== "high" || !pointInRect(bullet.x, bullet.y, terrain)) continue;
-          const terrainId = `high-${i}`;
-          if (bullet.skippedWallId === terrainId) continue;
-          if (bullet.highShot) {
-            bullet.highShot = false;
-            bullet.skippedWallId = terrainId;
-            continue;
-          }
-          if (bullet.type === "rocket") explodeRocket(bullet);
-          bullet.life = 0;
-          if (bullet.type !== "rocket") {
-            playWallHitSound();
-            burst(bullet.x, bullet.y, COLORS.wallEdge, 8, 180);
-          }
-        }
+    function advanceBullet(bullet, dt, garage, targets) {
+      // Use the same short steps for a slow frame and a shot crossing between rooms.
+      const steps = Math.max(1, Math.ceil(Math.hypot(bullet.vx, bullet.vy) * dt / 12));
+      for (let i = 0; i < steps && bullet.life > 0; i++) stepBullet(bullet, dt / steps, garage, targets);
+    }
 
-        for (const wall of game.obstacles) {
-          if (wall.kind === "blueWall") continue;
-          if (bullet.ignoreObstacles && wall.kind !== "barricade") continue;
-          if (!blocksProjectiles(wall)) continue;
-          if (secretEntranceAllowsRect({ x: bullet.x - bullet.r, y: bullet.y - bullet.r, w: bullet.r * 2, h: bullet.r * 2 }, wall)) continue;
-          if (wall.kind === "barricade" && sameTeam(wall.team, bullet.team)) continue;
-          const bounds = projectileBounds(wall);
-          const wallHit = wall.kind === "barricade"
-            ? barricadeSegmentHitPoint(previousX, previousY, bullet.x, bullet.y, wall, bullet.r)
-            : pointInRect(bullet.x, bullet.y, bounds) ? { x: bullet.x, y: bullet.y, t: 1 } : null;
-          if (wallHit) {
-            if (wall.id === bullet.skippedWallId) continue;
-            if (bullet.highShot && wall.kind !== "barricade") {
-              bullet.highShot = false;
-              bullet.skippedWallId = wall.id;
-              continue;
-            }
-            bullet.x = wallHit.x;
-            bullet.y = wallHit.y;
-            if (wall.kind !== "barricade" && ricochetBossShell(bullet, bounds, previousX, previousY)) break;
-            projectileWallImpact(bullet);
-          }
-        }
+    function hitRoomSurface(bullet, previousX, previousY, garage, targets) {
+      const wall = roomBoundaryHit(garage, previousX, previousY, bullet.x, bullet.y, bullet.r);
+      const hull = friendlyProjectileImpact(bullet, previousX, previousY, bullet.x, bullet.y,
+        targets, garage ? [] : game.wrecks);
+      const hit = hull && (!wall || hull.t < wall.t) ? hull : wall;
+      if (!hit) return false;
+      bullet.x = hit.x;
+      bullet.y = hit.y;
+      if (hit === wall) {
+        if (passRoomProjectile(garage ? "garage" : battleConnection(), garage, bullet, hit)) return true;
+        if (ricochetBossShell(bullet, hit.vertical, previousX, previousY)) return true;
+      }
+      projectileWallImpact(bullet, hit === hull || garage || game.mode === "playground" ? [] : targets);
+      return true;
+    }
 
-        if (game.mode !== "blueRoom" && bullet.life > 0) {
-          const hit = friendlyProjectileImpact(bullet, previousX, previousY, bullet.x, bullet.y, game.tanks, game.wrecks);
-          if (hit) {
-            bullet.x = hit.x;
-            bullet.y = hit.y;
-            projectileWallImpact(bullet, []);
-            continue;
-          }
-        }
-        for (const tank of game.tanks) {
-          if (bullet.life <= 0) break;
-          if (!tank.alive || tank.buried || (tank.forceField && game.blueRoom?.phase === "countdown") || tank.id === bullet.owner || sameTeam(tank.team, bullet.team)) continue;
-          if (bullet.floatPassedTankIds?.includes(tank.id)) continue;
-          const hitRadius = bullet.type === "rocket" ? Math.max(bullet.r, bullet.proximityRadius || bullet.r) : bullet.r;
-          if (circleTouchesTank(bullet.x, bullet.y, hitRadius, tank)) {
-            if (bullet.type === "rocket") {
-              if (floatDodgeHit(tank, "rocket")) {
-                bullet.floatPassedTankIds = [...(bullet.floatPassedTankIds || []), tank.id];
-                continue;
-              }
-              bullet.life = 0;
-              explodeRocket(bullet);
-            } else {
-              const damage = specialShellDamageAgainst(tank, bullet);
-              const oldHp = tank.hp;
-              const hitLanded = damageTank(tank, damage, bullet.golden ? "golden" : "shell");
-              if (!hitLanded) {
-                bullet.floatPassedTankIds = [...(bullet.floatPassedTankIds || []), tank.id];
-                continue;
-              }
-              if (game.mode === "air" && game.air && oldHp > tank.hp) {
-                const shooter = game.tanks.find((other) => other.id === bullet.owner);
-                if (shooter) shooter.airLastHit = { targetId: tank.id, damage: oldHp - tank.hp, maxHp: tank.maxHp, until: game.air.elapsed + 2 };
-              }
-              if (game.mode === "blueRoom" && game.blueRoom?.phase === "active" && bullet.owner === "blue-room-subject" && tank.controller === "human") {
-                game.blueRoom.aiHits = (game.blueRoom.aiHits || 0) + 1;
-                game.blueRoom.aiDamage = (game.blueRoom.aiDamage || 0) + damage;
-              }
-              if (!bullet.golden) bullet.life = 0;
-              if (bullet.golden) playGoldenHitSound();
-              burst(bullet.x, bullet.y, bullet.golden ? "#ffd166" : bullet.cannon ? "#fff7df" : tank.color, bullet.golden ? 24 : bullet.cannon ? 28 : 14, bullet.golden ? 320 : bullet.cannon ? 360 : 240);
-            }
-            game.shake = 7;
-            if (!bullet.golden) break;
-          }
+    function stepBullet(bullet, dt, garage, targets) {
+      bullet.life -= dt;
+      if (bullet.life <= 0) {
+        if (bullet.type === "rocket") explodeRocket(bullet, garage ? [] : targets);
+        return;
+      }
+      if (!garage && bullet.himarsRocket && bullet.tracking) {
+        const target = nearbyRocketTarget(bullet);
+        bullet.homing = !!target;
+        if (target) bullet.targetId = target.id;
+      }
+      if (!garage && bullet.homing && bullet.targetId) {
+        const target = game.tanks.find((tank) => tank.id === bullet.targetId && tank.alive && !sameTeam(tank.team, bullet.team));
+        if (target) {
+          const speed = Math.hypot(bullet.vx, bullet.vy) || 470;
+          const currentAngle = Math.atan2(bullet.vy, bullet.vx);
+          const wantedAngle = Math.atan2(target.y + target.vy * .22 - bullet.y, target.x + target.vx * .22 - bullet.x);
+          const angle = lerpAngle(currentAngle, wantedAngle, clamp((bullet.turnRate || 5) * dt, 0, 1));
+          bullet.vx = Math.cos(angle) * speed;
+          bullet.vy = Math.sin(angle) * speed;
         }
       }
-      collideBullets();
-      game.bullets = game.bullets.filter((b) => b.life > 0);
+      const previousX = bullet.x;
+      const previousY = bullet.y;
+      bullet.x += bullet.vx * dt;
+      bullet.y += bullet.vy * dt;
+      bullet.angle = Math.atan2(bullet.vy, bullet.vx);
+      if (!garage && blueRoomShieldRicochet(bullet, previousX, previousY)) {
+        bullet.angle = Math.atan2(bullet.vy, bullet.vx);
+      }
+      if (hitRoomSurface(bullet, previousX, previousY, garage, targets) || garage) return;
+      if (!pointInBattleWorld(bullet.x, bullet.y)) bullet.life = 0;
+      if (bullet.type === "rocket" && bullet.life <= 0) explodeRocket(bullet);
+      if (!bullet.highShot && bullet.skippedWallId === null && bulletTouchesRamp(bullet, previousX, previousY)) {
+        bullet.highShot = true;
+      }
+
+      for (let i = 0; i < game.terrain.length; i++) {
+        if (bullet.ignoreObstacles) continue;
+        const terrain = game.terrain[i];
+        if (terrain.kind !== "high" || !pointInRect(bullet.x, bullet.y, terrain)) continue;
+        const terrainId = `high-${i}`;
+        if (bullet.skippedWallId === terrainId) continue;
+        if (bullet.highShot) {
+          bullet.highShot = false;
+          bullet.skippedWallId = terrainId;
+          continue;
+        }
+        if (bullet.type === "rocket") explodeRocket(bullet);
+        bullet.life = 0;
+        if (bullet.type !== "rocket") {
+          playWallHitSound();
+          burst(bullet.x, bullet.y, COLORS.wallEdge, 8, 180);
+        }
+      }
+
+      for (const wall of game.obstacles) {
+        if (wall.kind === "blueWall") continue;
+        if (bullet.ignoreObstacles && wall.kind !== "barricade") continue;
+        if (!blocksProjectiles(wall)) continue;
+        if (secretEntranceAllowsRect({ x: bullet.x - bullet.r, y: bullet.y - bullet.r, w: bullet.r * 2, h: bullet.r * 2 }, wall)) continue;
+        if (wall.kind === "barricade" && sameTeam(wall.team, bullet.team)) continue;
+        const bounds = projectileBounds(wall);
+        const wallHit = wall.kind === "barricade"
+          ? barricadeSegmentHitPoint(previousX, previousY, bullet.x, bullet.y, wall, bullet.r)
+          : pointInRect(bullet.x, bullet.y, bounds) ? { x: bullet.x, y: bullet.y, t: 1 } : null;
+        if (wallHit) {
+          if (wall.id === bullet.skippedWallId) continue;
+          if (bullet.highShot && wall.kind !== "barricade") {
+            bullet.highShot = false;
+            bullet.skippedWallId = wall.id;
+            continue;
+          }
+          bullet.x = wallHit.x;
+          bullet.y = wallHit.y;
+          const vertical = previousX <= bounds.x || previousX >= bounds.x + bounds.w;
+          if (wall.kind !== "barricade" && ricochetBossShell(bullet, vertical, previousX, previousY)) break;
+          projectileWallImpact(bullet);
+        }
+      }
+
+      for (const tank of game.tanks) {
+        if (bullet.life <= 0) break;
+        if (!tank.alive || tank.buried || (tank.forceField && game.blueRoom?.phase === "countdown") || tank.id === bullet.owner || sameTeam(tank.team, bullet.team)) continue;
+        if (bullet.floatPassedTankIds?.includes(tank.id)) continue;
+        const hitRadius = bullet.type === "rocket" ? Math.max(bullet.r, bullet.proximityRadius || bullet.r) : bullet.r;
+        if (circleTouchesTank(bullet.x, bullet.y, hitRadius, tank)) {
+          if (bullet.type === "rocket") {
+            if (floatDodgeHit(tank, "rocket")) {
+              bullet.floatPassedTankIds = [...(bullet.floatPassedTankIds || []), tank.id];
+              continue;
+            }
+            bullet.life = 0;
+            explodeRocket(bullet);
+          } else {
+            const damage = specialShellDamageAgainst(tank, bullet);
+            const oldHp = tank.hp;
+            const hitLanded = damageTank(tank, damage, bullet.golden ? "golden" : "shell");
+            if (!hitLanded) {
+              bullet.floatPassedTankIds = [...(bullet.floatPassedTankIds || []), tank.id];
+              continue;
+            }
+            if (game.mode === "air" && game.air && oldHp > tank.hp) {
+              const shooter = game.tanks.find((other) => other.id === bullet.owner);
+              if (shooter) shooter.airLastHit = { targetId: tank.id, damage: oldHp - tank.hp, maxHp: tank.maxHp, until: game.air.elapsed + 2 };
+            }
+            if (game.mode === "blueRoom" && game.blueRoom?.phase === "active" && bullet.owner === "blue-room-subject" && tank.controller === "human") {
+              game.blueRoom.aiHits = (game.blueRoom.aiHits || 0) + 1;
+              game.blueRoom.aiDamage = (game.blueRoom.aiDamage || 0) + damage;
+            }
+            if (!bullet.golden) bullet.life = 0;
+            if (bullet.golden) playGoldenHitSound();
+            burst(bullet.x, bullet.y, bullet.golden ? "#ffd166" : bullet.cannon ? "#fff7df" : tank.color, bullet.golden ? 24 : bullet.cannon ? 28 : 14, bullet.golden ? 320 : bullet.cannon ? 360 : 240);
+          }
+          game.shake = 7;
+          if (!bullet.golden) break;
+        }
+      }
     }
 
     function nearbyRocketTarget(rocket) {
@@ -10714,13 +10891,13 @@
       return candidates.find((tank) => !claimed.has(tank.id)) || candidates[0] || null;
     }
 
-    function collideBullets() {
-      for (let i = 0; i < game.bullets.length; i++) {
-        const a = game.bullets[i];
+    function collideBullets(bullets = game.bullets, targets = game.tanks) {
+      for (let i = 0; i < bullets.length; i++) {
+        const a = bullets[i];
         if (a.life <= 0) continue;
-        for (let j = i + 1; j < game.bullets.length; j++) {
+        for (let j = i + 1; j < bullets.length; j++) {
           if (a.life <= 0) break;
-          const b = game.bullets[j];
+          const b = bullets[j];
           if (b.life <= 0 || sameTeam(a.team, b.team) || a.owner === b.owner) continue;
           if (Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r + 4) continue;
           const x = (a.x + b.x) / 2;
@@ -10747,11 +10924,11 @@
               continue;
             }
             missile.life = 0;
-            explodeRocket(missile);
+            explodeRocket(missile, targets);
             continue;
           }
-          if (a.type === "rocket") explodeRocket(a);
-          if (b.type === "rocket") explodeRocket(b);
+          if (a.type === "rocket") explodeRocket(a, targets);
+          if (b.type === "rocket") explodeRocket(b, targets);
           a.life = 0;
           b.life = 0;
           playWallHitSound();
@@ -10766,9 +10943,8 @@
       return bullet.owner === "boss10" || bullet.owner === "boss20" || bullet.owner === "boss30";
     }
 
-    function ricochetBossShell(bullet, bounds, previousX, previousY) {
+    function ricochetBossShell(bullet, hitVerticalSide, previousX, previousY) {
       if ((bullet.bossRicochets || 0) <= 0) return false;
-      const hitVerticalSide = previousX <= bounds.x || previousX >= bounds.x + bounds.w;
       if (hitVerticalSide) bullet.vx *= -1;
       else bullet.vy *= -1;
       bullet.x = previousX;
@@ -10805,26 +10981,27 @@
         tank.laserSegments = [];
         tank.laserBlockedTime = 0;
         for (const muzzle of muzzles) {
-          const first = traceLaserSegment(tank, muzzle.x, muzzle.y, direction, true);
-          tank.laserSegments.push(first.segment);
-          tank.laserAimX = first.segment.x2;
-          tank.laserAimY = first.segment.y2;
-          if (first.blocker?.reflector) {
-            const dot = direction.x * first.blocker.nx + direction.y * first.blocker.ny;
-            const reflected = { x: direction.x - 2 * dot * first.blocker.nx, y: direction.y - 2 * dot * first.blocker.ny };
-            const reflectedLength = Math.hypot(reflected.x, reflected.y) || 1;
-            reflected.x /= reflectedLength;
-            reflected.y /= reflectedLength;
-            const startX = first.segment.x2 + reflected.x * 2;
-            const startY = first.segment.y2 + reflected.y * 2;
-            const second = traceLaserSegment(tank, startX, startY, reflected, false);
-            tank.laserSegments.push(second.segment);
-            if (second.blocker?.tank) damageLaserTarget(tank, second.blocker.tank, dt);
-          } else if (first.blocker?.tank) {
-            damageLaserTarget(tank, first.blocker.tank, dt);
-          }
+          const segments = traceLaserBeam(tank, muzzle, direction, dt);
+          tank.laserSegments.push(...segments);
+          tank.laserAimX = segments[0].x2;
+          tank.laserAimY = segments[0].y2;
         }
       }
+    }
+
+    function traceLaserBeam(tank, muzzle, direction, dt) {
+      const first = traceLaserSegment(tank, muzzle.x, muzzle.y, direction, true);
+      const segments = [first.segment];
+      let hit = first.blocker;
+      if (hit?.reflector) {
+        const dot = direction.x * hit.nx + direction.y * hit.ny;
+        const reflected = { x: direction.x - 2 * dot * hit.nx, y: direction.y - 2 * dot * hit.ny };
+        const second = traceLaserSegment(tank, hit.x + reflected.x * 2, hit.y + reflected.y * 2, reflected, false);
+        segments.push(second.segment);
+        hit = second.blocker;
+      }
+      if (hit?.tank) damageLaserTarget(tank, hit.tank, dt);
+      return segments;
     }
 
     function damageLaserTarget(tank, target, dt) {
@@ -10833,8 +11010,10 @@
     }
 
     function traceLaserSegment(tank, sx, sy, direction, allowShieldBounce) {
-      const angle = Math.atan2(direction.y, direction.x);
-      const edge = screenEdgePointForTank(tank, angle, sx, sy);
+      // Zoom, aspect ratio and split-screen must not change which wall a ray reaches.
+      const bounds = tank.garageWorld ? garageLayout() : WORLD;
+      const range = Math.hypot(bounds.w, bounds.h) + (!tank.garageWorld && game.sideRoom ? game.sideRoom.area.w : 0);
+      const edge = { x: sx + direction.x * range, y: sy + direction.y * range };
       const wall = laserPathBlocker(tank, sx, sy, edge.x, edge.y);
       const target = laserTankBlocker(tank, sx, sy, edge.x, edge.y);
       const shield = allowShieldBounce && !tank.garageWorld ? laserReflectorBlocker(sx, sy, edge.x, edge.y) : null;
@@ -10842,10 +11021,16 @@
       if (target && (!blocker || target.t < blocker.t)) blocker = target;
       if (shield && (!blocker || shield.t < blocker.t)) blocker = shield;
       const end = blocker || edge;
-      if (wall && blocker === wall && (tank.garageWorld || game.mode === "blueRoom")) {
-        passRoomLaser(tank.garageWorld ? "garage" : "blueRoom", tank, wall, direction);
+      const segment = { x1: sx, y1: sy, x2: end.x, y2: end.y };
+      if (blocker?.rim && !tank.linked) {
+        // A long muzzle may already protrude into the arch at close range.
+        if ((end.x - sx) * direction.x + (end.y - sy) * direction.y <= 0) {
+          segment.x1 = end.x - direction.x;
+          segment.y1 = end.y - direction.y;
+        }
+        segment.exitPort = passRoomLaser(tank.garageWorld ? "garage" : battleConnection(), tank, blocker, direction);
       }
-      return { segment: { x1: sx, y1: sy, x2: end.x, y2: end.y }, blocker };
+      return { segment, blocker };
     }
 
     function laserReflectorBlocker(sx, sy, ex, ey) {
@@ -10909,13 +11094,13 @@
     }
 
     function laserPathBlocker(tank, sx, sy, ex, ey) {
-      if (tank.garageWorld || game.mode === "blueRoom") return roomRimHit(tank.garageWorld ? garageLayout() : WORLD, sx, sy, ex, ey);
-      let closest = null;
+      let closest = roomBoundaryHit(tank.garageWorld ? garageLayout() : null, sx, sy, ex, ey);
+      if (tank.garageWorld || game.mode === "blueRoom") return closest;
       for (let i = 0; i < game.terrain.length; i++) {
         const terrain = game.terrain[i];
         if (terrain.kind !== "high") continue;
         if (shotClearsRaisedTerrain(tank, sx, sy, ex, ey, terrain)) continue;
-        const hit = segmentRectHitPoint(sx, sy, ex, ey, terrain);
+        const hit = segmentRectHitPoint(sx, sy, ex, ey, terrain, 0);
         if (hit && (!closest || hit.t < closest.t)) closest = hit;
       }
       for (const wall of game.obstacles) {
@@ -10924,20 +11109,27 @@
         if (secretEntranceAllowsRay(sx, sy, ex, ey, wall)) continue;
         const hit = wall.kind === "barricade"
           ? barricadeSegmentHitPoint(sx, sy, ex, ey, wall)
-          : segmentRectHitPoint(sx, sy, ex, ey, projectileBounds(wall));
+          : segmentRectHitPoint(sx, sy, ex, ey, projectileBounds(wall), 0);
         if (hit && (!closest || hit.t < closest.t)) closest = hit;
       }
       return closest;
     }
 
     function laserTankBlocker(tank, sx, sy, ex, ey) {
-      if (tank.garageWorld) return null;
       let closest = null;
-      for (const other of game.tanks) {
-        if (!other.alive || other.buried || other.id === tank.id || sameTeam(other.team, tank.team)) continue;
+      const targets = tank.garageWorld ? garageProjectileTargets(garageLayout()) : game.tanks;
+      for (const other of targets) {
+        if (other.buried || other.id === tank.id || other.capturedById === tank.id) continue;
+        if (!other.alive && !tank.garageWorld) continue;
         if (other.aiRole === "blueRoomSubject" && other.forceField && game.blueRoom?.phase === "countdown") continue;
         const hit = segmentTankHitPoint(sx, sy, ex, ey, other);
-        if (hit && (!closest || hit.t < closest.t)) closest = { ...hit, tank: other };
+        if (!hit || (closest && closest.t <= hit.t)) continue;
+        closest = tank.garageWorld || sameTeam(other.team, tank.team) ? hit : { ...hit, tank: other };
+      }
+      if (!tank.garageWorld) for (const wreck of game.wrecks) {
+        if (wreck.revived || !sameTeam(wreck.team, tank.team)) continue;
+        const hit = segmentTankHitPoint(sx, sy, ex, ey, wreck);
+        if (hit && (!closest || hit.t < closest.t)) closest = hit;
       }
       return closest;
     }
@@ -10963,7 +11155,7 @@
       let hit = null;
       for (const bounds of boundsList) {
         if (pointInRect(start.x, start.y, bounds)) return { t: 0, x: sx, y: sy };
-        const candidate = segmentRectHitPoint(start.x, start.y, end.x, end.y, bounds);
+        const candidate = segmentRectHitPoint(start.x, start.y, end.x, end.y, bounds, 0);
         if (candidate && (!hit || candidate.t < hit.t)) hit = candidate;
       }
       if (!hit) return null;
@@ -11307,6 +11499,7 @@
     }
 
     function trackedEnemyInView(tank, farthest = false) {
+      if (tank.garageWorld) return null;
       let best = null;
       let bestD = farthest ? -Infinity : Infinity;
       for (const other of game.tanks) {
@@ -12243,8 +12436,7 @@
     }
 
     function finishRoundReturn(tank) {
-      const returnKind = game.mode === "blueRoom" ? "blueRoom" : game.mode === "siege" ? "siege" :
-        game.garage.returnDoor === "all" ? "all" : "arena";
+      const returnKind = battleConnection();
       if (tank.carriedTank?.alive) storeCapturedTank(tank);
       placeGarageTankAtDoor(returnKind);
       game.garage.bullets = [];
@@ -12531,7 +12723,7 @@
       for (const wreck of game.wrecks) drawWreck(wreck);
       for (const bullet of game.bullets) drawBullet(bullet);
       drawLasers();
-      if (game.mode === "blueRoom") drawLinkedRoomBeams("blueRoom");
+      drawLinkedRoomBeams(battleConnection());
       for (const strike of game.airstrikes) drawAirstrikeMissile(strike);
       if (game.mode === "siege") drawSiegeEffects();
       for (const tank of game.tanks) if (tank.alive && !tank.capturedById) {
@@ -15348,6 +15540,37 @@
       ctx.restore();
     }
 
+    function clipShotPort(port) {
+      const angle = Math.atan2(port.nx, -port.ny);
+      ctx.translate(port.x, port.y);
+      ctx.rotate(angle);
+      ctx.beginPath();
+      if (port.square) ctx.rect(-port.half, -port.depth, port.half * 2, port.depth + 1);
+      else traceDoorArch(-port.half - 10, -port.depth - 10, port.half * 2 + 20, port.depth + 10, 10);
+      ctx.clip();
+      ctx.rotate(-angle);
+      ctx.translate(-port.x, -port.y);
+    }
+
+    function drawLaserInPort(port, x, y, dx, dy, small) {
+      const length = Math.hypot(dx, dy);
+      if (!length) return;
+      const reach = port.depth / Math.max(.01, (dx * port.nx + dy * port.ny) / length);
+      const endX = x + dx / length * reach, endY = y + dy / length * reach;
+      ctx.save();
+      clipShotPort(port);
+      const glow = ctx.createLinearGradient(x, y, endX, endY);
+      glow.addColorStop(0, "#8ff6ff");
+      glow.addColorStop(.55, "#48dfff");
+      glow.addColorStop(1, "rgba(52,171,255,.12)");
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(endX, endY);
+      ctx.strokeStyle = glow; ctx.lineWidth = small ? 4 : 8;
+      ctx.shadowColor = "#3cdcff"; ctx.shadowBlur = 12; ctx.stroke();
+      ctx.strokeStyle = "#fff7df"; ctx.shadowBlur = 0; ctx.lineWidth = small ? 1 : 2;
+      ctx.setLineDash([10, 13]); ctx.lineDashOffset = -performance.now() * .13; ctx.stroke();
+      ctx.restore();
+    }
+
     function drawTankLasers(tanks) {
       for (const tank of tanks) {
         if (!tank.alive || !tank.laserGun || !tank.laserTime) continue;
@@ -15370,6 +15593,9 @@
         ctx.lineWidth = tank.shrinkTime > 0 ? 1 : 2;
         ctx.shadowBlur = 0;
         for (const segment of segments) {
+          const { x1, y1, x2, y2, exitPort, entryPort } = segment;
+          if (exitPort) drawLaserInPort(exitPort, x2, y2, x2 - x1, y2 - y1, tank.shrinkTime > 0);
+          if (entryPort) drawLaserInPort(entryPort, x1, y1, x1 - x2, y1 - y2, tank.shrinkTime > 0);
           ctx.beginPath();
           ctx.moveTo(segment.x1, segment.y1);
           ctx.lineTo(segment.x2, segment.y2);
