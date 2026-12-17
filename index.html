@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.2">
+  <meta name="tank-clash-build" content="2026.12.17.3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1539,9 +1539,9 @@
       transform: translate(-50%, -50%);
     }
     .garageSprayer:active { transform: translate(-50%, -50%); }
-    .garageSprayer svg { width: 34px; height: 30px; display: block; margin: auto; overflow: visible; }
-    .garageSprayer .sprayerHead { transform-origin: 17px 15px; transform: rotate(var(--nozzle-angle)); transition: transform .16s ease-out; }
-    .garageSprayer[aria-pressed="true"] svg { filter: drop-shadow(0 0 4px #f7fdff); }
+    #garageSprayers { position: absolute; inset: 0; pointer-events: none; }
+    .garageSprayer { opacity: 0; }
+    .garageSprayer:focus-visible { opacity: 1; outline: 2px solid white; border-radius: 50%; }
     .garagePaintPalette {
       position: absolute; z-index: 2; top: max(75px, calc(env(safe-area-inset-top) + 62px));
       left: 50%; transform: translateX(-50%); width: min(320px, calc(100% - 12px));
@@ -1703,7 +1703,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.2</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.3</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2220,6 +2220,8 @@
     const AIR_SIGNALS = [null, "yes", "no", "stop"];
     const BLUE_ROOM_MAX_LEVEL = 50;
     const BLUE_LOCK_MS = 5 * 60_000;
+    const BLUE_PAD_RADIUS = 132;
+    const RED_TANK_MAX_HP = 68;
     const REPAIR_MS = 60_000;
     const ORIGINAL_TANK_SPEED = 58;
     const ORIGINAL_SHELL_SPEED = 280;
@@ -2750,19 +2752,20 @@
       const signature = [account.id, layout.w, scale, x, y, ...slots].join(":");
       if (game.garage.paintStationSignature !== signature) {
         game.garage.paintStationSignature = signature;
-        const icon = '<svg viewBox="0 0 34 30" aria-hidden="true"><circle class="sprayerBase" cx="17" cy="15" r="10" fill="#496673" stroke="#223a46" stroke-width="1.5"/><path d="M9.8 15a7.2 7.2 0 0 1 10-6.6" fill="none" stroke="#9bb6bd" stroke-width="1.2" stroke-linecap="round"/><path d="M14.4 22.1a7.5 7.5 0 0 0 9.8-6.1" fill="none" stroke="#304d59" stroke-width="1.8" stroke-linecap="round"/><g class="sprayerHead"><path class="sprayerTip" d="M13 12q0-1 1-1h5l6 1.6 5 2.4-5 2.4-6 1.6h-5q-1 0-1-1z" fill="currentColor" stroke="#1a303b" stroke-width="1.5" stroke-linejoin="round"/><path d="M15 13h4l4 1.1" fill="none" stroke="#edf9fa" stroke-width="1" stroke-linecap="round" opacity=".7"/><path d="M24 14.1v1.8" stroke="#223a46" stroke-width="1.3" stroke-linecap="round"/></g></svg>';
         garageSprayers.innerHTML = slots.map((count, index) => Object.entries(garagePaintParts).slice(0, count).map(([part, info]) =>
           garagePaintNozzles(layout, index, part).map((nozzle) =>
-            `<button type="button" class="garageSprayer" data-pad="${index}" data-part="${part}" data-side="${nozzle.side}" aria-label="Tank ${index + 1}: paint ${info.name}" title="Paint ${info.name}" style="left:${(nozzle.x - x) * scale}px;top:${(nozzle.y - y) * scale}px">${icon}</button>`
+            `<button type="button" class="garageSprayer" data-pad="${index}" data-part="${part}" data-side="${nozzle.side}" aria-label="Tank ${index + 1}: paint ${info.name}" title="Paint ${info.name}" style="left:${(nozzle.x - x) * scale}px;top:${(nozzle.y - y) * scale}px"></button>`
           ).join("")
         ).join("")).join("");
       }
+      // Only the hit targets are DOM elements; draw the hardware with the floor.
       const parts = Object.keys(garagePaintParts);
-      for (const button of garageSprayers.querySelectorAll("button")) {
-        const index = Number(button.dataset.pad), { part } = button.dataset;
-        button.style.color = colors[index][parts.indexOf(part)];
+      game.garage.sprayers = Array.from(garageSprayers.querySelectorAll("button"), button => {
+        const index = Number(button.dataset.pad), { part, side } = button.dataset;
+        const nozzle = garagePaintNozzles(layout, index, part).find(candidate => candidate.side === side);
         button.setAttribute("aria-pressed", String(selection?.index === index && selection.part === part));
-      }
+        return { index, part, nozzle, color: colors[index][parts.indexOf(part)] };
+      });
       updateGarageSprayerAim(account, layout, true);
     }
 
@@ -2772,16 +2775,35 @@
       const pose = target ? `${index}:${target.x.toFixed(1)}:${target.y.toFixed(1)}:${target.angle.toFixed(2)}:${target.scale}:${target.trackStyle}:${target.splitTracks}` : `${index}:empty`;
       if (!refresh && garage.paintAimPose === pose) return;
       garage.paintAimPose = pose;
-      const buttons = garageSprayers.querySelectorAll(refresh ? "button" : `[data-pad="${index}"]`);
-      for (const button of buttons) {
-        const pad = Number(button.dataset.pad), { part, side } = button.dataset;
-        const nozzle = garagePaintNozzles(layout, pad, part).find((candidate) => candidate.side === side);
+      for (const head of garage.sprayers || []) {
+        const { index: pad, part, nozzle } = head;
+        if (!refresh && pad !== index) continue;
         const tank = pad === index ? target : garagePaintTarget(account, layout, pad, part);
-        const angle = tank ? garageSprayAim(nozzle, tank, part).angle : nozzle.angle;
-        button.style.setProperty("--nozzle-angle", `${angle}rad`);
-        const covered = pad === index && target && Math.hypot(nozzle.x - target.x, nozzle.y - target.y) < 31 * target.scale;
-        button.style.opacity = covered ? "0" : "";
-        button.style.pointerEvents = covered ? "none" : "";
+        head.angle = tank ? garageSprayAim(nozzle, tank, part).angle : nozzle.angle;
+      }
+    }
+
+    function drawGarageSprayers(scale) {
+      const selection = game.garage.paintMenu;
+      for (const { index, part, nozzle, angle, color } of game.garage.sprayers || []) {
+        ctx.save();
+        ctx.translate(nozzle.x, nozzle.y);
+        ctx.scale(1 / scale, 1 / scale);
+        ctx.fillStyle = "#496673";
+        ctx.strokeStyle = selection?.index === index && selection.part === part ? "#f7fdff" : "#223a46";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = "#9bb6bd";
+        ctx.beginPath(); ctx.arc(0, 0, 7.2, Math.PI, Math.PI * 1.65); ctx.stroke();
+        ctx.strokeStyle = "#304d59";
+        ctx.beginPath(); ctx.arc(0, 0, 7.5, .2, 1.7); ctx.stroke();
+        ctx.rotate(angle);
+        ctx.fillStyle = color; ctx.strokeStyle = "#1a303b";
+        ctx.beginPath(); ctx.moveTo(-4, -5); ctx.lineTo(2, -5); ctx.lineTo(8, -4);
+        ctx.lineTo(13, 0); ctx.lineTo(8, 4); ctx.lineTo(2, 5); ctx.lineTo(-4, 5);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,.65)"; ctx.fillRect(-2, -4, 5, 1);
+        ctx.restore();
       }
     }
 
@@ -2804,6 +2826,7 @@
       }
       garagePaintPalette.hidden = !selection;
       if (!selection) return;
+      const layout = garageLayout();
       const { scale, x, y } = makeGarageCamera(layout);
       const pad = layout.pads[selection.index], clearance = Math.max(layout.padRadius * scale, 54) + 10;
       const center = (pad.x - x) * scale, margin = 8;
@@ -3390,6 +3413,7 @@
       Object.assign(tank, { roaming: true, forceField: false, x: BLUE_ROOM_SIZE.w / 2, y: BLUE_ROOM_SIZE.h / 2 });
       const pilot = {
         tank, kind: "blueRoom", mode: "blueRoom", level: 1, next: null, visit: 0, decide: 2,
+        tracks: [], wasLocked: blueDoorLocked(),
         startKills: 0, session: { phase: "active", speedSettingUnlocked: true, speedDecisionTimer: 0,
           speedSetting: memory.speedSetting, brain: { skill: 5, tactics: memory.tactics },
           aiDamage: 0, kills: 0 },
@@ -3471,6 +3495,7 @@
           tank.y = port.y - port.ny * 54;
           tank.bodyAngle = tank.turretAngle = Math.atan2(-port.ny, -port.nx);
         }
+        if (port) addTrackMark(tank);
         pilot.arrival = null;
       }
       if (!game.tanks.includes(tank)) {
@@ -3506,9 +3531,8 @@
     // A room occupied only by the visitor advances its physics, not its mission clock.
     function updateBluePilot(dt, active) {
       const account = garageAccount(), memory = account.blueRoomAI;
-      if (!memory.roaming || (!active && game.state !== "menu") || game.pendingRoundEnd) return;
+      if (!memory.roaming || game.pendingRoundEnd) return;
       let pilot = currentBluePilot();
-      if (active === "blueRoom" && game.roundExit && (!pilot || pilot.kind === "blueRoom")) return;
       if (!pilot?.tank.alive) {
         if (pilot) {
           game.tanks = game.tanks.filter(t => t !== pilot.tank);
@@ -3516,18 +3540,23 @@
         }
         pilot = newBluePilot(account);
       }
+      // Keep the trail outside cached scenes: changing views must not erase or duplicate it.
+      pilot.tracks = pilot.tracks.filter(mark => (mark.life -= dt) > 0);
       const visible = samePilotRoom(pilot, game, active);
       const step = () => {
         placeBluePilot(pilot);
-        if (visible && (game.roundExit || game.mapSpinTimer > 0 || game.blueRoom?.entryTransit)) return;
-        tickTankClocks(pilot.tank, dt);
+        const tank = pilot.tank;
+        if (pilot.kind === "blueRoom" && Math.hypot(tank.x - WORLD.w / 2, tank.y - WORLD.h / 2) <= BLUE_PAD_RADIUS) {
+          tank.hp = Math.min(tank.maxHp, tank.hp + dt);
+        }
+        if (visible && (game.mapSpinTimer > 0 || game.blueRoom?.entryTransit)) return;
+        tickTankClocks(tank, dt);
         driveBluePilot(pilot, dt);
         if (!game.roundExit) updateHazardDamage(pilot.tank, dt);
         if (game.mode === "playground" && game.playground.pits?.some(pit =>
           pointInRect(pilot.tank.x, pilot.tank.y, pit) && !playgroundBridgeOpen(game.playground, pit))) {
           damageTank(pilot.tank, pilot.tank.hp, "pit");
         }
-        if (!visible) updateTrackMarks(dt);
       };
       if (visible) step();
       else {
@@ -4174,7 +4203,7 @@
       const account = garageAccount();
       ctx.fillStyle = "#172432"; ctx.fillRect(0, 0, innerWidth, innerHeight);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, innerWidth, innerHeight); ctx.clip();
-      applyImpactShake();
+      applyImpactShake(garageSprayers);
       ctx.scale(camera.scale, camera.scale); ctx.translate(-camera.x, -camera.y);
       drawGarageFloor(layout);
       const cables = garageCableSegments(layout);
@@ -4203,13 +4232,17 @@
       drawSideWallDoor(layout.upgradeDoor);
       drawTrackMarks();
       for (let index = 0; index < layout.pads.length; index++) {
-        const pad = layout.pads[index], slot = account.tankSlots[index];
-        const selected = account.activeTankSlot === index, broken = slot.repairPending || slot.wreckedUntil > Date.now();
-        const training = slot.trainingUntil > Date.now(), arrivingWreck = index === account.activeTankSlot && game.garage.returnFromBattle;
+        const pad = layout.pads[index], selected = account.activeTankSlot === index;
         ctx.fillStyle = selected ? "#425f68" : "#526d76"; ctx.strokeStyle = game.garage.selectedPad === index ? "#8de9ff" : "#203745"; ctx.lineWidth = 14;
         ctx.beginPath(); ctx.arc(pad.x, pad.y, layout.padRadius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.strokeStyle = "#9bb0b5"; ctx.lineWidth = Math.max(4, layout.padRadius * .044); ctx.beginPath(); ctx.arc(pad.x, pad.y, layout.padRadius * .8, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = "#fff7df"; ctx.textAlign = "center"; ctx.font = `900 ${clamp(layout.padRadius * .16, 14, 22)}px system-ui`; ctx.fillText(`TANK ${index + 1}`, pad.x, pad.y + layout.padRadius - 21);
+      }
+      drawGarageSprayers(camera.scale);
+      for (let index = 0; index < layout.pads.length; index++) {
+        const pad = layout.pads[index], slot = account.tankSlots[index];
+        const broken = slot.repairPending || slot.wreckedUntil > Date.now();
+        const training = slot.trainingUntil > Date.now(), arrivingWreck = index === account.activeTankSlot && game.garage.returnFromBattle;
         if (slot.tankOwned && !arrivingWreck && (index !== account.activeTankSlot || !tankSlotAvailable(slot) || training)) {
           if (broken) {
             if (slot.repairPending) drawBrokenExitTank(pad.x, pad.y, -Math.PI / 2);
@@ -8832,7 +8865,7 @@
       const desertEnemy = (game.mode === "single" || game.mode === "team") && level >= 31;
       const desertColor = purple ? "#7a542e" : machine ? "#b97632" : rocket ? "#8b6640" : "#c58d4f";
       const aimTier = purple ? (level >= 17 ? 3 : 2) : machine ? (level >= 17 ? 3 : 2) : rocket ? 2 : (level >= 6 ? 1 : 0);
-      const redHp = level <= 5 ? 24 : level < 14 ? 45 : 68;
+      const redHp = level <= 5 ? 24 : level < 14 ? 45 : RED_TANK_MAX_HP;
       const purpleHp = level >= 17 ? 118 : level >= 12 ? 98 : 78;
       const machineHp = level >= 17 ? 54 : 42;
       const rocketHp = level >= 28 ? 118 : 92;
@@ -9762,8 +9795,8 @@
         bodyColor: "#4c719e",
         trackColor: "#26496c",
         topColor: "#345675",
-        hp: 220,
-        maxHp: 220,
+        hp: RED_TANK_MAX_HP,
+        maxHp: RED_TANK_MAX_HP,
         speed: 170 * (game.blueRoom?.speedSetting || 1),
         bulletSpeed: 390,
         bulletDamage: 15,
@@ -9961,10 +9994,12 @@
     function driveBluePilot(pilot, dt) {
       const { tank, session } = pilot;
       const home = pilot.kind === "garage";
-      const target = home && game.garage.doorTransit ? null : nearestEnemy(tank);
+      const target = game.roundExit || (home && game.garage.doorTransit) ? null : nearestEnemy(tank);
       pilot.visit += dt;
-      pilot.decide -= dt;
-      if (pilot.kind === "blueRoom" && blueDoorLocked()) pilot.next = null;
+      const locked = pilot.kind === "blueRoom" && blueDoorLocked();
+      pilot.decide = pilot.wasLocked && !locked ? 0 : pilot.decide - dt;
+      pilot.wasLocked = locked;
+      if (locked) pilot.next = null;
       else if (pilot.decide <= 0 && !pilot.next) {
         // Staying, fighting, and leaving are choices. No destinations are assigned a role.
         if (Math.random() < (target ? .38 : .82)) pilot.next = chooseBlueDestination(pilot);
@@ -10443,19 +10478,23 @@
         w: 64 * scale, h: 18 * scale
       }));
       const cos = Math.cos(tank.bodyAngle), sin = Math.sin(tank.bodyAngle);
+      const pilot = tank.roaming && currentBluePilot();
+      const marks = pilot ? pilot.tracks : game.trackMarks;
+      const lifetime = pilot ? 12 : 1.35;
       for (const track of tracks) {
         const x = track.x + track.w / 2, y = track.y + track.h / 2;
-        game.trackMarks.push({
+        marks.push({
+          route: pilot ? { kind: pilot.kind, mode: pilot.mode, level: pilot.level } : null,
           x: tank.x + x * cos - y * sin,
           y: tank.y + x * sin + y * cos,
           angle: tank.bodyAngle,
-          life: 1.35,
-          total: 1.35,
-          color: wheels ? "rgba(30, 38, 52, .18)" : "rgba(30, 38, 52, .24)",
-          wheels, scale, width: 26 * scale, height: track.h
+          life: lifetime,
+          total: lifetime,
+          color: pilot ? "#269cff" : wheels ? "rgba(30, 38, 52, .18)" : "rgba(30, 38, 52, .24)",
+          wheels, scale, width: (pilot ? 12 : 26) * scale, height: track.h
         });
       }
-      if (game.trackMarks.length > 260) game.trackMarks.splice(0, game.trackMarks.length - 260);
+      if (marks.length > 280) marks.splice(0, marks.length - 280);
     }
 
     function blockedRaisedEntry(tank, oldX, oldY) {
@@ -13340,8 +13379,11 @@
       };
     }
 
-    function applyImpactShake() {
-      if (game.shake) ctx.translate((Math.random() - .5) * game.shake, (Math.random() - .5) * game.shake);
+    function applyImpactShake(hitLayer) {
+      const dx = game.shake ? (Math.random() - .5) * game.shake : 0;
+      const dy = game.shake ? (Math.random() - .5) * game.shake : 0;
+      if (game.shake) ctx.translate(dx, dy);
+      if (hitLayer) hitLayer.style.transform = game.shake ? `translate(${dx}px,${dy}px)` : "";
     }
 
     function drawRoomHealth() {
@@ -13789,7 +13831,7 @@
       ctx.beginPath(); ctx.arc(cx, cy, 143, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "#94ddf3";
       ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(cx, cy, 132, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, BLUE_PAD_RADIUS, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = "#536a7d";
       ctx.beginPath(); ctx.arc(cx, cy, 108, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
@@ -14685,7 +14727,9 @@
     }
 
     function drawTrackMarks() {
-      for (const mark of game.trackMarks) {
+      const room = activeRoom(), pilot = currentBluePilot();
+      const marks = pilot && room ? game.trackMarks.concat(pilot.tracks.filter(mark => samePilotRoom(mark.route, game, room))) : game.trackMarks;
+      for (const mark of marks) {
         const fade = clamp(mark.life / mark.total, 0, 1);
         ctx.save();
         ctx.translate(mark.x, mark.y);
