@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.4">
+  <meta name="tank-clash-build" content="2026.12.17.5">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1703,7 +1703,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.4</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.5</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2635,7 +2635,7 @@
       const slot = account.tankSlots[index];
       let actions = "";
       const button = (action, label, detail = "", disabled = false) => `<button class="smallButton" type="button" data-garage-action="${action}" ${disabled ? "disabled" : ""}>${label}${detail ? `<small>${detail}</small>` : ""}</button>`;
-      if (slot) {
+      if (slot && !linkedSlots.has(slot)) {
         settleTankSlot(account, slot);
         if (!slot.tankOwned) {
           const price = tankPurchaseCost(index);
@@ -2664,6 +2664,7 @@
       game.garage.selectedPad = index;
       game.garage.tappedPad = tapped ? index : null;
       const slot = account.tankSlots[index];
+      if (linkedSlots.has(slot)) releaseBlueUnit(linkedSlots.get(slot));
       settleTankSlot(account, slot);
       // A pad only selects a tank. The Use Tank button is what swaps the driver.
       renderGarage();
@@ -2739,7 +2740,7 @@
 
     function renderGarageSprayers(account) {
       const layout = garageLayout(), { scale, x, y } = makeGarageCamera(layout);
-      const slots = account.tankSlots.map((slot) => slot.tankOwned && slot.upgrades.paint ? (slot.upgrades.repairDrone ? 4 : 3) : 0);
+      const slots = account.tankSlots.map((slot) => slot.tankOwned && !linkedSlots.has(slot) && slot.upgrades.paint ? (slot.upgrades.repairDrone ? 4 : 3) : 0);
       const spray = game.garage.paintSpray, selection = game.garage.paintMenu;
       const colors = slots.map((count, index) => {
         const bay = account.tankSlots[index].tankBay;
@@ -3207,11 +3208,10 @@
       if (game.garage.returnFromBattle && targets.length) {
         targets[0] = { ...targets[0], x: game.garage.x, y: game.garage.y, r: 30, alive: false, parked: true };
       }
-      const visitor = currentBluePilot();
-      if (visitor?.kind === "garage" && !visitor.arrival && visitor.tank.alive) targets.push(visitor.tank);
+      targets.push(...garageBlueTanks());
       for (let i = 0; i < layout.pads.length; i++) {
         const slot = account.tankSlots[i], pad = layout.pads[i];
-        if (!slot.tankOwned || (i === active && (tankSlotAvailable(slot) || game.garage.returnFromBattle))) continue;
+        if (!slot.tankOwned || linkedSlots.has(slot) || (i === active && (tankSlotAvailable(slot) || game.garage.returnFromBattle))) continue;
         const broken = slot.repairPending || slot.wreckedUntil > Date.now();
         const hull = garageTankConfig(account, slot, pad.x, parkedHullY(slot, pad), `garage-preview-${i}`, i);
         targets.push({ ...hull, r: broken ? 30 : hull.r, alive: !broken, parked: true, bodyAngle: -Math.PI / 2 });
@@ -3248,8 +3248,7 @@
       }
       const driver = tankSlotAvailable(slot) ? syncGarageTank(account, slot) : null;
       game.tanks = driver ? captureTankGroup(driver) : [];
-      const pilot = currentBluePilot();
-      if (pilot?.kind === "garage" && !pilot.arrival && pilot.tank.alive) game.tanks.push(pilot.tank);
+      game.tanks.push(...garageBlueTanks());
     }
 
     function battleConnection() {
@@ -3287,7 +3286,7 @@
       const loaded = kind === activeRoom();
       if (kind === "playground") {
         const room = loaded ? game.playground : null;
-        const bounds = room ? room.tank.playgroundBounds : { x: 0, y: 0, ...PLAYGROUND_SIZE };
+        const bounds = room ? room.bounds : { x: 0, y: 0, ...PLAYGROUND_SIZE };
         const depth = room ? room.rim : 8;
         return { kind, x: bounds.x + depth, y: room?.level.start?.y ?? 330,
           nx: -1, ny: 0, half: 58, depth, square: true };
@@ -3324,7 +3323,7 @@
     function roomBoundaryHit(garage, sx, sy, ex, ey, radius = 0) {
       if (garage) return roomRimHit(garage, sx, sy, ex, ey, radius);
       if (game.mode === "playground" && game.playground) {
-        return roomRimHit(game.playground.tank.playgroundBounds, sx, sy, ex, ey, radius, game.playground.rim);
+        return roomRimHit(game.playground.bounds, sx, sy, ex, ey, radius, game.playground.rim);
       }
       // Secret annexes have their own walls beyond the normal right edge.
       if (game.sideRoom && Math.max(sx, ex) >= WORLD.w - 42 - radius && ex > sx) return null;
@@ -3401,6 +3400,18 @@
     const linkedWorlds = new Map();
     let linkedAccount = null;
     const bluePilots = new WeakMap();
+    const linkedSlots = new WeakMap();
+    const BLUE_LINK_SECONDS = 5;
+    const BLUE_UNIT_PAINT = { bodyColor: "#2478db", topColor: "#258fff", trackColor: "#1b4e98", color: "#258fff" };
+    let blueUnitSerial = 0;
+
+    function blueSquad(leader = currentBluePilot()) {
+      return leader ? [leader, ...leader.units] : [];
+    }
+
+    function garageBlueTanks() {
+      return blueSquad().filter(p => p.kind === "garage" && !p.arrival && p.tank.alive).map(p => p.tank);
+    }
 
     function currentBluePilot() {
       const account = garageAccount();
@@ -3414,6 +3425,7 @@
       const pilot = {
         tank, kind: "blueRoom", mode: "blueRoom", level: 1, next: null, visit: 0, decide: 2,
         lastDoor: null, lastRoom: null, trail: 0, wasLocked: blueDoorLocked(),
+        units: [], fading: [], link: null, linkCooldown: 0,
         startKills: 0, session: { phase: "active", speedSettingUnlocked: true, speedDecisionTimer: 0,
           speedSetting: memory.speedSetting, brain: { skill: 5, tactics: memory.tactics },
           aiDamage: 0, kills: 0 },
@@ -3424,6 +3436,8 @@
     }
 
     function samePilotRoom(pilot, world, kind) {
+      // The driver still sees the defeated arena. Respawns belong to the next live chamber.
+      if (kind === "blueRoom" && world.roundExit?.won) return false;
       return pilot?.kind === kind && (kind === "garage" ||
         (pilot.mode === world.mode && pilot.level === roomStage(world)));
     }
@@ -3434,6 +3448,123 @@
 
     function blueDoorLocked() {
       return garageAccount().blueRoomAI.confinedUntil > Date.now();
+    }
+
+    function canLinkTank(leader, other) {
+      if (!other?.alive || other.roaming || other.capturedById || other.carriedTank || other.parked ||
+          other.buried || other.forceField || other.optionalSecret || other.speed <= 0 ||
+          other.aiRole === "siegeArtillery" || other.aiRole === "buriedTurret" ||
+          sameTeam(other.team, leader.tank.team)) return false;
+      if (other.controller === "human") {
+        if (game.linkKey || game.garage.doorTransit || game.blueRoom?.entryTransit ||
+            (game.mode === "siege" && game.siege.time < 1.25)) return false;
+        if (game.mode === "garage") {
+          const layout = garageLayout(), pad = layout.pads[other.tankSlotIndex];
+          if (Math.hypot(other.x - pad.x, other.y - pad.y) <= layout.padRadius) return false;
+        }
+      }
+      const { x, y } = leader.tank;
+      return hasLineOfSight(x, y, other.x, other.y) && !game.obstacles.some(wall =>
+        wall.kind === "barricade" && barricadeSegmentHitPoint(x, y, other.x, other.y, wall, 1));
+    }
+
+    function breakBlueLink(leader) {
+      if (!leader.link) return;
+      const { target } = leader.link;
+      target.blueVeins.fading = 1;
+      leader.fading.push(target);
+      leader.link = null;
+      leader.linkCooldown = BLUE_LINK_SECONDS;
+    }
+
+    function releaseBlueUnit(unit) {
+      const { leader, tank, slot } = unit;
+      leader.units = leader.units.filter(other => other !== unit);
+      game.tanks = game.tanks.filter(t => t !== tank);
+      for (const scene of linkedWorlds.values()) scene.tanks = scene.tanks.filter(t => t !== tank);
+      if (!slot) return;
+      linkedSlots.delete(slot);
+      if (game.state === "garage" && accountTankSlot(garageAccount()) === slot) {
+        parkGarageDriverAtPad(garageAccount());
+      }
+      if (game.state === "garage") renderGarage();
+    }
+
+    function takeBlueControl(leader, tank) {
+      const account = tank.controller === "human" && game.accounts[tank.accountId];
+      const slot = account ? accountTankSlot(account, tank.tankSlotIndex) : null;
+      if (slot) rememberTank(tank);
+      leader.link = null;
+      leader.linkCooldown = BLUE_LINK_SECONDS;
+      tank.blueVeins = null;
+      // Keep the actual hull and its weapon state, but never write the blue livery to a loadout.
+      Object.assign(tank, { id: "blue-unit-" + ++blueUnitSerial, team: leader.tank.team,
+        controller: "ai", playerIndex: -1, roaming: true, blueUnit: true,
+        goldenBulletArmed: false, goldenBulletEquipped: false, aiTargetId: null,
+        ...BLUE_UNIT_PAINT });
+      const unit = { tank, leader, slot, kind: leader.kind, via: leader.via, mode: leader.mode,
+        level: leader.level, decide: 1, visit: 0, startKills: 0, session: {
+          phase: "active", brain: leader.session.brain, speedSettingUnlocked: false, aiDamage: 0, kills: 0
+        }};
+      leader.units.push(unit);
+      if (slot) {
+        linkedSlots.set(slot, unit);
+        leader.displaced = account;
+      }
+    }
+
+    function returnDisplacedPlayer(leader) {
+      const account = leader.displaced;
+      leader.displaced = null;
+      const spare = account.tankSlots.findIndex(tankSlotAvailable);
+      if (spare >= 0) {
+        account.activeTankSlot = spare;
+        account.tankBay = account.tankSlots[spare].tankBay;
+        account.upgrades = account.tankSlots[spare].upgrades;
+      }
+      game.airstrikeAim = null;
+      game.garage.doorTransit = null;
+      keys.clear();
+      for (const pad of input) {
+        pad.move = { x: 0, y: 0 };
+        pad.firing = false;
+      }
+      showMainMenu();
+      game.garage.accountId = account.id;
+      parkGarageDriverAtPad(account);
+      bindGaragePhysics(garageLayout());
+      renderGarage();
+      saveAccounts();
+    }
+
+    function tryBlueLink(leader, target, dt) {
+      const tank = leader.tank, link = leader.link;
+      if (link) target = link.target;
+      if (!target || leader.linkCooldown > 0 || !game.tanks.includes(target) ||
+          game.roundExit || !canLinkTank(leader, target)) {
+        breakBlueLink(leader);
+        return false;
+      }
+      const dx = target.x - tank.x, dy = target.y - tank.y, d = Math.hypot(dx, dy);
+      const reach = tank.r + target.r + 43;
+      if (!link && (leader.next || d > 280 || target.blueVeins)) return false;
+      // A short flexible connection. The leader still has to drive to keep up.
+      if (link && (d > reach + 48 || (tank.hp < tank.maxHp * .2 && target.hp > tank.hp && link.time < 2))) {
+        breakBlueLink(leader);
+        return false;
+      }
+      const speed = clamp((d - (reach - 16)) / Math.max(1, tank.speed * dt), 0, 1);
+      tank.turretAngle = Math.atan2(dy, dx);
+      moveTank(tank, dx / (d || 1) * speed, dy / (d || 1) * speed, dt);
+      if (!link) {
+        if (d > reach) return true;
+        leader.link = { target, time: 0 };
+        target.blueVeins = { angle: Math.atan2(-dy, -dx) - target.bodyAngle, progress: 0 };
+      }
+      leader.link.time += dt;
+      target.blueVeins.progress = Math.min(1, leader.link.time / BLUE_LINK_SECONDS);
+      if (leader.link.time >= BLUE_LINK_SECONDS - 1e-8) takeBlueControl(leader, target);
+      return true;
     }
 
     function recordBlueVisit(pilot, lost = false) {
@@ -3450,6 +3581,11 @@
 
     function chooseBlueDestination(pilot) {
       if (pilot.kind !== "garage") return { kind: "garage", mode: "garage", level: 1 };
+      const commander = pilot.leader;
+      if (commander && commander.kind !== "garage" && Math.random() < .55) {
+        const { kind, mode, level, via } = commander;
+        return { kind, mode, level, via };
+      }
       const account = garageAccount(), layout = garageLayout();
       const choices = layout.topDoors.map(({ kind }) => kind);
       if (playgroundEntranceOpen()) choices.push("playground");
@@ -3470,8 +3606,14 @@
 
     function moveBlueThroughDoor(pilot, next) {
       const from = pilot.kind;
-      recordBlueVisit(pilot);
       if (from === "blueRoom" && blueDoorLocked()) { pilot.next = null; pilot.crossing = false; return; }
+      if (!pilot.leader) {
+        breakBlueLink(pilot);
+        recordBlueVisit(pilot);
+      }
+      // Each entrance has one cached stage. Join squadmates already using it.
+      const occupant = blueSquad().find(p => p !== pilot && p.kind === next.kind && p.kind !== "garage");
+      if (occupant) next = { ...next, mode: occupant.mode, level: occupant.level };
       const door = from === "garage" ? next.via || next.kind : pilot.via || from;
       // Keep only the last crossing, including which stage was behind the All door.
       const { kind, mode, level } = from === "garage" ? next : pilot;
@@ -3492,7 +3634,7 @@
       const tank = pilot.tank, home = pilot.kind === "garage";
       tank.garageWorld = home;
       tank.projectileStore = home ? game.garage.bullets : null;
-      tank.playgroundBounds = pilot.kind === "playground" ? game.playground.tank.playgroundBounds : null;
+      tank.playgroundBounds = pilot.kind === "playground" ? game.playground.bounds : null;
       if (pilot.arrival) {
         const port = home ? garagePort(pilot.arrival, garageLayout()) : roomPort(pilot.kind);
         if (port) {
@@ -3539,22 +3681,63 @@
       let pilot = currentBluePilot();
       if (!pilot?.tank.alive) {
         if (pilot) {
+          breakBlueLink(pilot);
+          for (const unit of pilot.units) releaseBlueUnit(unit);
           game.tanks = game.tanks.filter(t => t !== pilot.tank);
           for (const scene of linkedWorlds.values()) scene.tanks = scene.tanks.filter(t => t !== pilot.tank);
         }
+        const fading = pilot?.fading;
         pilot = newBluePilot(account);
+        if (fading) pilot.fading = fading;
       }
       pilot.trail = Math.max(0, pilot.trail - dt);
+      pilot.linkCooldown = Math.max(0, pilot.linkCooldown - dt);
+      for (let i = pilot.fading.length - 1; i >= 0; i--) {
+        const target = pilot.fading[i];
+        target.blueVeins.fading -= dt / BLUE_LINK_SECONDS;
+        if (target.blueVeins.fading <= 1e-8) {
+          target.blueVeins = null;
+          pilot.fading.splice(i, 1);
+        }
+      }
+      const remoteStages = new Set();
+      for (const member of blueSquad(pilot)) {
+        if (!member.tank.alive) releaseBlueUnit(member);
+        else stepBlueUnit(member, dt, active, remoteStages);
+      }
+      for (const scene of remoteStages) inPhysicsRoom(scene, () => {
+        if (scene.playground) updatePlaygroundDevices(scene.playground, dt);
+        updateCombatEffects(dt);
+      });
+      if (pilot.displaced) returnDisplacedPlayer(pilot);
+      pilot.saveIn -= dt;
+      if (pilot.saveIn <= 0 && pilot.session.tacticsDirty) {
+        memory.tactics = pilot.session.brain.tactics;
+        memory.speedSetting = pilot.session.speedSetting;
+        pilot.session.tacticsDirty = false;
+        pilot.saveIn = 4;
+        saveAccounts();
+      }
+    }
+
+    function stepBlueUnit(pilot, dt, active, remoteStages) {
       const visible = samePilotRoom(pilot, game, active);
       const step = () => {
         placeBluePilot(pilot);
         const tank = pilot.tank;
-        if (pilot.kind === "blueRoom" && Math.hypot(tank.x - WORLD.w / 2, tank.y - WORLD.h / 2) <= BLUE_PAD_RADIUS) {
+        if (!pilot.leader && pilot.kind === "blueRoom" && Math.hypot(tank.x - WORLD.w / 2, tank.y - WORLD.h / 2) <= BLUE_PAD_RADIUS) {
           tank.hp = Math.min(tank.maxHp, tank.hp + dt);
         }
-        if (visible && (game.mapSpinTimer > 0 || game.blueRoom?.entryTransit)) return;
+        if (visible && (game.mapSpinTimer > 0 || game.blueRoom?.entryTransit)) {
+          breakBlueLink(pilot);
+          return;
+        }
         tickTankClocks(tank, dt);
         driveBluePilot(pilot, dt);
+        if (pilot.leader && !visible) {
+          updateRocketPods(dt, [tank]);
+          updateLasers(dt, [tank]);
+        }
         if (!game.roundExit) updateHazardDamage(pilot.tank, dt);
         if (game.mode === "playground" && game.playground.pits?.some(pit =>
           pointInRect(pilot.tank.x, pilot.tank.y, pit) && !playgroundBridgeOpen(game.playground, pit))) {
@@ -3564,24 +3747,10 @@
       if (visible) step();
       else {
         const scene = prepareBlueVisit(pilot);
-        inPhysicsRoom(scene, () => {
-          step();
-          // The player can be in a different stage behind the very same door.
-          if (active === pilot.kind) {
-            if (scene.playground) updatePlaygroundDevices(scene.playground, dt);
-            updateCombatEffects(dt);
-          }
-        });
+        inPhysicsRoom(scene, step);
+        if (active === pilot.kind) remoteStages.add(scene);
       }
       if (pilot.crossing && pilot.tank.alive) moveBlueThroughDoor(pilot, pilot.next);
-      pilot.saveIn -= dt;
-      if (pilot.saveIn <= 0 && pilot.session.tacticsDirty) {
-        memory.tactics = pilot.session.brain.tactics;
-        memory.speedSetting = pilot.session.speedSetting;
-        pilot.session.tacticsDirty = false;
-        pilot.saveIn = 4;
-        saveAccounts();
-      }
     }
 
     function inPhysicsRoom(scene, step) {
@@ -3612,8 +3781,8 @@
     function leavePhysicsRoom() {
       const kind = battleConnection();
       if (!kind) return;
-      const visitor = currentBluePilot();
-      if (visitor?.kind === kind && !samePilotRoom(visitor, game, kind)) return;
+      const visitor = blueSquad().find(p => p.kind === kind);
+      if (visitor && !samePilotRoom(visitor, game, kind)) return;
       const scene = makePhysicsRoom(kind, game.mode, roomStage(game));
       Object.assign(scene, {
         size: { ...WORLD }, arenaMap: game.arenaMap, entryDoor: game.entryDoor, obstacles: game.obstacles,
@@ -3684,7 +3853,7 @@
       const account = garageAccount().id;
       if (linkedAccount !== account) {
         linkedWorlds.clear();
-        game.tanks = game.tanks.filter(tank => !tank.roaming || tank === currentBluePilot()?.tank);
+        game.tanks = game.tanks.filter(tank => !tank.roaming || blueSquad().some(p => p.tank === tank));
         if (linkedAccount !== null) {
           game.garage.bullets = [];
           if (active === "garage") {
@@ -3701,12 +3870,13 @@
       if ((game.state === "playground" || game.state === "garage") && !active) return;
       if (active === "garage") bindGaragePhysics(garageLayout());
       updateBluePilot(dt, active);
+      if (active !== activeRoom()) return;
+      const squad = blueSquad();
       for (const room in game.roomProjectiles) {
         const queue = game.roomProjectiles[room], beams = game.roomBeams[room];
         const cached = linkedWorlds.get(room);
         const visible = active === room;
-        const pilot = currentBluePilot();
-        const remoteVisit = cached && pilot && cached.tanks.includes(pilot.tank) && !samePilotRoom(pilot, game, active);
+        const remoteVisit = cached && squad.some(p => cached.tanks.includes(p.tank) && !samePilotRoom(p, game, active));
         if (visible && cached && !remoteVisit) {
           // A joined raid already adopted its occupants in startGame.
           // Only still-flying shots cross this handoff; never replay a hit.
@@ -3866,7 +4036,7 @@
       const slot = accountTankSlot(account);
       settleTankSlot(account, slot);
       for (const parked of account.tankSlots) {
-        if (parked === slot || !parked.tankOwned || parked.wreckedUntil || parked.repairPending || !(parked.hullDamage > 0)) continue;
+        if (parked === slot || linkedSlots.has(parked) || !parked.tankOwned || parked.wreckedUntil || parked.repairPending || !(parked.hullDamage > 0)) continue;
         const maxHp = garageTankConfig(account, parked, 0, 0).maxHp;
         parked.hullDamage = Math.max(0, parked.hullDamage - maxHp * dt * 1000 / REPAIR_MS);
         game.damageDirty = true;
@@ -4247,7 +4417,13 @@
         const pad = layout.pads[index], slot = account.tankSlots[index];
         const broken = slot.repairPending || slot.wreckedUntil > Date.now();
         const training = slot.trainingUntil > Date.now(), arrivingWreck = index === account.activeTankSlot && game.garage.returnFromBattle;
-        if (slot.tankOwned && !arrivingWreck && (index !== account.activeTankSlot || !tankSlotAvailable(slot) || training)) {
+        if (linkedSlots.has(slot)) {
+          ctx.strokeStyle = "#55cdff"; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(pad.x, pad.y, 21, -.65, 4.1); ctx.stroke();
+          ctx.fillStyle = "#55cdff";
+          ctx.beginPath(); ctx.moveTo(pad.x - 18, pad.y - 6); ctx.lineTo(pad.x - 19, pad.y - 24);
+          ctx.lineTo(pad.x - 3, pad.y - 17); ctx.fill();
+        } else if (slot.tankOwned && !arrivingWreck && (index !== account.activeTankSlot || !tankSlotAvailable(slot) || training)) {
           if (broken) {
             if (slot.repairPending) drawBrokenExitTank(pad.x, pad.y, -Math.PI / 2);
             else drawRebuildingTank(account, slot, pad, layout.padRadius);
@@ -4281,8 +4457,7 @@
         }
         ctx.restore();
       }
-      const visitor = currentBluePilot();
-      if (visitor?.kind === "garage" && !visitor.arrival && visitor.tank.alive) drawTank(visitor.tank);
+      for (const visitor of garageBlueTanks()) drawTank(visitor);
       for (const bullet of game.garage.bullets) drawBullet(bullet);
       drawGaragePaintSpray(account, layout);
       // The first frame after changing a tank can precede the next physics tick.
@@ -5670,8 +5845,8 @@
 
     function enterPlaygroundLevel(index) {
       if (!tankSlotAvailable(accountTankSlot(garageAccount()))) return;
-      const visitor = currentBluePilot();
-      const follow = visitor?.kind === "playground" && visitor.level === index + 1;
+      const visitor = blueSquad().find(p => p.kind === "playground");
+      const follow = visitor && visitor.level === index + 1;
       if (!Number.isInteger(index) || !playgroundLevels[index] || (!playgroundStageOpen(index) && !follow)) return;
       if (game.state === "playground" && game.playground && game.tanks.includes(visitor?.tank)) leavePhysicsRoom();
       rememberDrivers();
@@ -6178,7 +6353,7 @@
       const rightInset = innerHeight < 480 && innerWidth > innerHeight ? Math.min(150, innerWidth * .23) : 0;
       const width = innerWidth - rightInset;
       const room = game.playground;
-      const bounds = room?.tank.playgroundBounds;
+      const bounds = room?.bounds;
       const camera = fitRoomCamera(bounds || WORLD, bounds && !room.level.compact ? innerWidth : width);
       return { x: -camera.x * camera.scale, y: -camera.y * camera.scale, scale: camera.scale };
     }
@@ -6188,6 +6363,8 @@
       const bounds = room.level.compact
         ? { x: 0, y: 0, w: WORLD.w, h: WORLD.h }
         : { x: -x / scale, y: -y / scale, w: innerWidth / scale, h: innerHeight / scale };
+      // A controlled driver can depart while this room continues running.
+      room.bounds = bounds;
       room.tank.playgroundBounds = bounds;
       room.rim = 8 / scale;
       // Continue the divider walls into the new floor so closed gates cannot be bypassed.
@@ -6207,7 +6384,7 @@
       if (!playgroundScreens.playground.classList.contains("active")) return;
       const view = playgroundView();
       const x = (event.clientX - view.x) / view.scale, y = (event.clientY - view.y) / view.scale;
-      if (pointInRect(x, y, game.playground.tank.playgroundBounds)) game.playground.aimPoint = { x, y };
+      if (pointInRect(x, y, game.playground.bounds)) game.playground.aimPoint = { x, y };
     });
 
     function drawPlaygroundMarker(x, y, radius, label, lit) {
@@ -6331,13 +6508,13 @@
       ctx.fillRect(view.x + (port.x - port.depth) * view.scale, view.y + (port.y - port.half) * view.scale,
         port.depth * view.scale, port.half * 2 * view.scale);
       ctx.save();
-      const floor = room.tank.playgroundBounds, rim = room.rim * view.scale;
+      const floor = room.bounds, rim = room.rim * view.scale;
       roundRect(view.x + floor.x * view.scale + rim, view.y + floor.y * view.scale + rim,
         floor.w * view.scale - 2 * rim, floor.h * view.scale - 2 * rim, 18);
       ctx.clip();
       ctx.fillStyle = PLAYGROUND_FLOOR_COLOR; ctx.fillRect(0, 0, innerWidth, innerHeight);
       ctx.translate(view.x, view.y); ctx.scale(view.scale, view.scale);
-      const { x, y, w, h } = room.tank.playgroundBounds;
+      const { x, y, w, h } = room.bounds;
       ctx.strokeStyle = "rgba(20,33,61,.13)";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -6994,7 +7171,7 @@
     }
 
     function tankSlotAvailable(slot) {
-      return !!slot?.unlocked && !!slot.tankOwned && !slot.repairPending && (!slot.wreckedUntil || slot.wreckedUntil <= Date.now()) && (!slot.trainingUntil || slot.trainingUntil <= Date.now());
+      return !!slot?.unlocked && !!slot.tankOwned && !linkedSlots.has(slot) && !slot.repairPending && (!slot.wreckedUntil || slot.wreckedUntil <= Date.now()) && (!slot.trainingUntil || slot.trainingUntil <= Date.now());
     }
 
     function settleTankSlot(account, slot) {
@@ -7841,11 +8018,11 @@
       sanitizeSpawnLayout();
       if (mode === "single") setupPracticeDoor();
       const route = battleConnection();
-      const visit = linkedWorlds.get(route), pilot = currentBluePilot();
+      const visit = linkedWorlds.get(route), pilot = blueSquad().find(p => p.kind === route);
       if (linkedAccount === garageAccount().id && visit?.trainingRaid && samePilotRoom(pilot, game, route) &&
           visit.mode === mode && roomStage(visit) === roomStage(game) && visit.tanks.includes(pilot.tank) &&
           !shouldSpinMap(mode)) {
-        game.tanks = game.tanks.filter(t => t.controller !== "ai").concat(visit.tanks.filter(t => t.alive && t !== pilot.tank));
+        game.tanks = game.tanks.filter(t => t.controller !== "ai").concat(visit.tanks.filter(t => t.alive && !t.roaming));
         game.obstacles = visit.obstacles;
         game.terrain = visit.terrain;
         game.hazards = visit.hazards;
@@ -10001,6 +10178,7 @@
       const home = pilot.kind === "garage";
       const target = game.roundExit || (home && game.garage.doorTransit) ? null : nearestEnemy(tank);
       pilot.visit += dt;
+      if (!pilot.leader && tryBlueLink(pilot, target, dt)) return;
       const locked = pilot.kind === "blueRoom" && blueDoorLocked();
       pilot.decide = pilot.wasLocked && !locked ? 0 : pilot.decide - dt;
       pilot.wasLocked = locked;
@@ -10136,7 +10314,7 @@
           room.speedSetting = clamp(room.speedSetting, 1, 5);
         }
         tank.speed = 170 * room.speedSetting;
-      } else {
+      } else if (!tank.blueUnit) {
         tank.speed = 170;
       }
 
@@ -10147,7 +10325,8 @@
       tank.turretAngle = lerpAngle(tank.turretAngle, desiredAngle, (4 + skill * 1.35) * dt);
       const aimError = Math.abs(lerpAngle(tank.turretAngle, desiredAngle, 1) - tank.turretAngle);
       const tolerance = Math.min(.075, Math.atan2(target.r * .55, Math.hypot(target.x - tank.x, target.y - tank.y)));
-      if (tank.reload <= 0 && aimError <= tolerance && roomAllowsFire()) {
+      if (tank.reload <= 0 && aimError <= tolerance && roomAllowsFire() &&
+          (!tank.laserGun || tank.laserTime <= 0) && (!tank.rocketOnly || tank.rocketReload <= 0)) {
         tank.turretAngle = desiredAngle;
         fire(tank);
       }
@@ -11510,7 +11689,7 @@
               const shooter = game.tanks.find((other) => other.id === bullet.owner);
               if (shooter) shooter.airLastHit = { targetId: tank.id, damage: oldHp - tank.hp, maxHp: tank.maxHp, until: game.air.elapsed + 2 };
             }
-            if (bullet.owner === "blue-room-subject" && currentBluePilot() && oldHp > tank.hp) {
+            if (bullet.team === "blue-room-core" && currentBluePilot() && oldHp > tank.hp) {
               const pilot = currentBluePilot(), memory = garageAccount().blueRoomAI;
               memory.hits++;
               memory.damageDealt += oldHp - tank.hp;
@@ -15242,7 +15421,66 @@
       ctx.restore();
     }
 
+    // Chassis-local coordinates keep the branching front fixed to the armor while turning.
+    function drawBlueLinkTarget(tank) {
+      const { angle, progress, fading = 1 } = tank.blueVeins;
+      const leader = currentBluePilot();
+      const scale = tank.visualScale || 1;
+      const direction = tank.bodyAngle + angle;
+      const ox = tank.x + Math.cos(direction) * 24 * scale;
+      const oy = tank.y + Math.sin(direction) * 24 * scale;
+      if (leader?.link?.target === tank && leader.tank.alive) {
+        const source = leader.tank;
+        const heading = Math.atan2(oy - source.y, ox - source.x);
+        const x = source.x + Math.cos(heading) * 28, y = source.y + Math.sin(heading) * 28;
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ox, oy);
+        ctx.lineWidth = 7; ctx.strokeStyle = "#142746"; ctx.stroke();
+        ctx.lineWidth = 4; ctx.strokeStyle = "#187eff"; ctx.stroke();
+        ctx.setLineDash([6, 7]); ctx.lineDashOffset = -progress * 180;
+        ctx.lineWidth = 2; ctx.strokeStyle = "#c4faff"; ctx.stroke();
+        ctx.restore();
+      }
+      drawTankParts(tank, "all");
+      // A second, clipped pass uses the actual tank silhouette, including its turret.
+      if (progress > .18) {
+        ctx.save();
+        ctx.beginPath(); ctx.arc(ox, oy, 99 * scale * Math.pow((progress - .18) / .82, 1.7), 0, Math.PI * 2);
+        ctx.clip(); ctx.globalAlpha *= fading * Math.min(1, progress * 1.5);
+        drawTankParts({ ...tank, ...BLUE_UNIT_PAINT }, "all");
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(tank.x, tank.y); ctx.rotate(tank.bodyAngle); ctx.scale(scale, scale);
+      roundRect(-29, -26, 58, 52, 6); ctx.clip();
+      ctx.rotate(direction - tank.bodyAngle);
+      ctx.translate(24, 0);
+      ctx.beginPath(); ctx.arc(0, 0, 64 * progress, 0, Math.PI * 2); ctx.clip();
+      ctx.globalAlpha *= fading;
+      ctx.lineCap = ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(-8, -3); ctx.lineTo(-17, 3); ctx.lineTo(-26, 0);
+      ctx.lineTo(-32, 4); ctx.lineTo(-42, -2); ctx.lineTo(-56, 1);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const x = -8 - i * 9, y = (i % 2 ? 3 : -2);
+          ctx.moveTo(x, y); ctx.lineTo(x - 3, side * 8); ctx.lineTo(x - 1, side * 13);
+          ctx.lineTo(x - 9, side * 19); ctx.lineTo(x - 12, side * 32);
+          ctx.moveTo(x - 1, side * 13); ctx.lineTo(x + 4, side * 16); ctx.lineTo(x + 5, side * 21);
+        }
+      }
+      ctx.strokeStyle = "#005eff"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.strokeStyle = "#8afaff"; ctx.lineWidth = 1.15; ctx.stroke();
+      ctx.restore();
+    }
+
     function drawTank(tank, part = "all") {
+      if (tank.blueVeins && part === "all" && tank.alive) return drawBlueLinkTarget(tank);
+      drawTankParts(tank, part);
+    }
+
+    function drawTankParts(tank, part) {
       if (tank.optionalSecret && !game.sideRoom?.revealed) return;
       if (part === "all" && tank.carriedTank?.alive) {
         drawTank(tank, "hull");
