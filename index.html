@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.6">
+  <meta name="tank-clash-build" content="2026.12.17.7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1703,7 +1703,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.6</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.7</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -3611,6 +3611,7 @@
     function moveBlueThroughDoor(pilot, next) {
       const from = pilot.kind;
       if (from === "blueRoom" && blueDoorLocked()) { pilot.next = null; pilot.crossing = false; return; }
+      if (pilot.recalling && next.kind !== (from === "garage" ? "blueRoom" : "garage")) return;
       if (!pilot.leader) {
         breakBlueLink(pilot);
         recordBlueVisit(pilot);
@@ -3631,6 +3632,8 @@
       Object.assign(pilot, next, { next: null, arrival: door, visit: 0, startKills: pilot.session.kills,
         decide: next.kind === "garage" ? 1 + Math.random() * 3 : 7 + Math.random() * 11,
         via: next.via || next.kind, goal: null, crossing: false });
+      pilot.recallPath = null;
+      if (next.kind === "blueRoom") pilot.recalling = false;
       pilot.tank.returnRoute = null;
     }
 
@@ -3689,16 +3692,16 @@
           releaseBlueUnit(unit);
           continue;
         }
-        // Keep the same hull and slot. placeBluePilot finds open spots around
-        // the center of the live chamber, separate from the victory view.
-        removeBlueTankFromRooms(tank);
-        Object.assign(unit, { leader, kind: "blueRoom", mode: "blueRoom", level: 1,
-          via: "blueRoom", next: null, arrival: null, crossing: false, goal: null,
-          visit: 0, stuck: 0, decide: 2, wasLocked: leader.wasLocked });
+        // Only the leader respawns. Keep each follower on its current floor,
+        // including any door crossing already in progress.
+        if (unit.kind === "blueRoom" && game.mode === "blueRoom" && game.roundExit?.won) {
+          removeBlueTankFromRooms(tank);
+        }
+        Object.assign(unit, { leader, recalling: unit.kind !== "blueRoom", recallPath: null,
+          next: null, crossing: false, goal: null, stuck: 0, decide: 2, wasLocked: leader.wasLocked });
         unit.session.brain = leader.session.brain;
         unit.session.tactic = null;
-        Object.assign(tank, { x: leader.tank.x, y: leader.tank.y, vx: 0, vy: 0,
-          returnRoute: null, aiTargetId: null });
+        tank.returnRoute = tank.aiTargetId = null;
         if (tank.laserTime > 0) finishLaserUse(tank);
         leader.units.push(unit);
       }
@@ -3757,7 +3760,7 @@
         }
         tickTankClocks(tank, dt);
         driveBluePilot(pilot, dt);
-        if (pilot.leader && !visible) {
+        if (pilot.leader && !visible && !pilot.crossing) {
           updateRocketPods(dt, [tank]);
           updateLasers(dt, [tank]);
         }
@@ -10196,7 +10199,124 @@
       }
     }
 
+    // Plan only on recall or obstruction. The grid supplies waypoints, never
+    // positions: moveTank still owns speed, turning, impacts and collisions.
+    function blueRecallPath(tank, goal) {
+      const size = 22, bounds = tank.playgroundBounds || WORLD;
+      const edge = battleRimDepth() + 32;
+      const left = (bounds.x || 0) + edge, top = (bounds.y || 0) + edge;
+      const cols = Math.ceil((bounds.w - 2 * edge) / size) + 1;
+      const rows = Math.ceil((bounds.h - 2 * edge) / size) + 1;
+      const grid = new Int32Array(cols * rows);
+      const xAt = col => left + col * (bounds.w - 2 * edge) / (cols - 1);
+      const yAt = row => top + row * (bounds.h - 2 * edge) / (rows - 1);
+      const cellX = x => (x - left) * (cols - 1) / (bounds.w - 2 * edge);
+      const cellY = y => (y - top) * (rows - 1) / (bounds.h - 2 * edge);
+      const block = (rect, pad) => {
+        const x0 = Math.max(0, Math.ceil(cellX(rect.x - pad)));
+        const x1 = Math.min(cols - 1, Math.floor(cellX(rect.x + rect.w + pad)));
+        const y0 = Math.max(0, Math.ceil(cellY(rect.y - pad)));
+        const y1 = Math.min(rows - 1, Math.floor(cellY(rect.y + rect.h + pad)));
+        if (x0 > x1) return;
+        for (let y = y0; y <= y1; y++) grid.fill(-1, y * cols + x0, y * cols + x1 + 1);
+      };
+      for (const wall of game.obstacles) {
+        if (isSolidTankObstacle(wall)) block(obstacleBounds(wall), 44);
+      }
+      const targets = tank.garageWorld ? garageProjectileTargets(garageLayout()) : game.tanks;
+      const clearance = tankHitbox(tank).w / 2 + 4;
+      for (const other of targets) {
+        if (other.alive && other !== tank) block(tankHitbox(other), clearance);
+      }
+      for (const pit of game.playground?.pits || []) {
+        if (game.mode === "playground" && !playgroundBridgeOpen(game.playground, pit)) block(pit, 5);
+      }
+      const heights = game.terrain.some(t => t.kind === "high");
+      const ramp = game.obstacles.find(w => w.kind === "cliffRamp");
+      if (ramp) {
+        // Mark the sides of the winding road before searching so a diagonal
+        // cannot cut across the inside of a hairpin between two valid cells.
+        const road = siegeRampRoadPoints(ramp);
+        for (let row = Math.ceil(cellY(ramp.y)); row <= cellY(ramp.y + ramp.h); row++) {
+          for (let col = Math.ceil(cellX(ramp.x)); col <= cellX(ramp.x + ramp.w); col++) {
+            const x = xAt(col), y = yAt(row);
+            const margin = Math.min(8, y - ramp.y, ramp.y + ramp.h - y);
+            if (!onSiegeRoad(road, x, y, margin)) {
+              grid[row * cols + col] = -1;
+            }
+          }
+        }
+      }
+      const cell = p => clamp(Math.round(cellX(p.x)), 0, cols - 1) +
+        cols * clamp(Math.round(cellY(p.y)), 0, rows - 1);
+      const point = i => ({ x: xAt(i % cols), y: yAt(Math.floor(i / cols)) });
+      const start = cell(tank), end = cell(goal);
+      const queue = new Int32Array(grid.length);
+      let head = 0, tail = 0;
+      queue[tail++] = start;
+      grid[start] = start + 1;
+      grid[end] = end === start ? start + 1 : 0;
+      const steps = [-1, 1, -cols, cols, -cols - 1, -cols + 1, cols - 1, cols + 1];
+      while (head < tail && !grid[end]) {
+        const i = queue[head++], a = point(i);
+        for (const offset of steps) {
+          const j = i + offset;
+          if (j < 0 || j >= grid.length || grid[j] || Math.abs(i % cols - j % cols) > 1) continue;
+          if (Math.abs(offset) > 1 && Math.abs(offset) !== cols &&
+              (grid[i + (j % cols - i % cols)] === -1 || grid[j - (j % cols - i % cols)] === -1)) continue;
+          const b = point(j);
+          if (heights && (blockedRaisedEntry(b, a.x, a.y) || blockedRaisedExit(b, a.x, a.y))) continue;
+          grid[j] = i + 1;
+          queue[tail++] = j;
+        }
+      }
+      if (!grid[end]) return [];
+      const path = [goal];
+      for (let i = end, next = 0; i !== start;) {
+        const prev = grid[i] - 1;
+        if (next && next !== i - prev) path.push(point(i));
+        next = i - prev;
+        i = prev;
+      }
+      return path;
+    }
+
+    function driveBlueRecall(unit, dt) {
+      const tank = unit.tank, home = unit.kind === "garage";
+      const port = home ? garagePort("blueRoom", garageLayout()) : roomPort(unit.kind);
+      if (!port) return;
+      const goal = { x: port.x - port.nx * 45, y: port.y - port.ny * 45 };
+      if (Math.hypot(goal.x - tank.x, goal.y - tank.y) < 12) {
+        const kind = home ? "blueRoom" : "garage";
+        unit.next = { kind, mode: kind, level: 1 };
+        unit.crossing = true;
+        return;
+      }
+      if (!unit.recallPath) {
+        unit.recallPath = blueRecallPath(tank, goal);
+        unit.stuck = 0;
+      }
+      const path = unit.recallPath;
+      // A closed puzzle gate or another driver can temporarily seal the route.
+      if (!path.length) {
+        tank.vx = tank.vy = 0;
+        unit.stuck += dt;
+        if (unit.stuck > .4) unit.recallPath = null;
+        return;
+      }
+      while (path.length > 1 && Math.hypot(path.at(-1).x - tank.x, path.at(-1).y - tank.y) < 3) path.pop();
+      const waypoint = path.at(-1);
+      const dx = waypoint.x - tank.x, dy = waypoint.y - tank.y;
+      const distance = Math.hypot(dx, dy), divisor = Math.max(distance, tank.speed * dt, .001);
+      tank.turretAngle = lerpAngle(tank.turretAngle, Math.atan2(dy, dx), 5 * dt);
+      moveTank(tank, dx / divisor, dy / divisor, dt);
+      const remaining = Math.hypot(waypoint.x - tank.x, waypoint.y - tank.y);
+      unit.stuck = remaining < distance - .001 ? 0 : unit.stuck + dt;
+      if (unit.stuck > .4) unit.recallPath = null;
+    }
+
     function driveBluePilot(pilot, dt) {
+      if (pilot.recalling) return driveBlueRecall(pilot, dt);
       const { tank, session } = pilot;
       const home = pilot.kind === "garage";
       const target = game.roundExit || (home && game.garage.doorTransit) ? null : nearestEnemy(tank);
@@ -10667,9 +10787,12 @@
       if (game.mode !== "siege") return true;
       const ramp = game.obstacles.find((wall) => wall.kind === "cliffRamp");
       if (!ramp || !pointInRect(x, y, ramp)) return true;
-      const path = siegeRampRoadPoints(ramp);
+      return onSiegeRoad(siegeRampRoadPoints(ramp), x, y);
+    }
+
+    function onSiegeRoad(path, x, y, margin = 0) {
       for (let index = 1; index < path.length; index++) {
-        if (distanceToSegment(x, y, path[index - 1][0], path[index - 1][1], path[index][0], path[index][1]) <= 64) return true;
+        if (distanceToSegment(x, y, path[index - 1][0], path[index - 1][1], path[index][0], path[index][1]) <= 64 - margin) return true;
       }
       return false;
     }
