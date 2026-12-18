@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.5">
+  <meta name="tank-clash-build" content="2026.12.17.6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1703,7 +1703,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.5</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.6</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -3477,11 +3477,15 @@
       leader.linkCooldown = BLUE_LINK_SECONDS;
     }
 
+    function removeBlueTankFromRooms(tank) {
+      game.tanks = game.tanks.filter(t => t !== tank);
+      for (const scene of linkedWorlds.values()) scene.tanks = scene.tanks.filter(t => t !== tank);
+    }
+
     function releaseBlueUnit(unit) {
       const { leader, tank, slot } = unit;
       leader.units = leader.units.filter(other => other !== unit);
-      game.tanks = game.tanks.filter(t => t !== tank);
-      for (const scene of linkedWorlds.values()) scene.tanks = scene.tanks.filter(t => t !== tank);
+      removeBlueTankFromRooms(tank);
       if (!slot) return;
       linkedSlots.delete(slot);
       if (game.state === "garage" && accountTankSlot(garageAccount()) === slot) {
@@ -3674,22 +3678,41 @@
       return scene;
     }
 
+    function respawnBlueSquad(account, previous) {
+      breakBlueLink(previous);
+      removeBlueTankFromRooms(previous.tank);
+      const leader = newBluePilot(account);
+      leader.fading = previous.fading;
+      for (const unit of previous.units) {
+        const tank = unit.tank;
+        if (!tank.alive) {
+          releaseBlueUnit(unit);
+          continue;
+        }
+        // Keep the same hull and slot. placeBluePilot finds open spots around
+        // the center of the live chamber, separate from the victory view.
+        removeBlueTankFromRooms(tank);
+        Object.assign(unit, { leader, kind: "blueRoom", mode: "blueRoom", level: 1,
+          via: "blueRoom", next: null, arrival: null, crossing: false, goal: null,
+          visit: 0, stuck: 0, decide: 2, wasLocked: leader.wasLocked });
+        unit.session.brain = leader.session.brain;
+        unit.session.tactic = null;
+        Object.assign(tank, { x: leader.tank.x, y: leader.tank.y, vx: 0, vy: 0,
+          returnRoute: null, aiTargetId: null });
+        if (tank.laserTime > 0) finishLaserUse(tank);
+        leader.units.push(unit);
+      }
+      previous.units = [];
+      return leader;
+    }
+
     // A room occupied only by the visitor advances its physics, not its mission clock.
     function updateBluePilot(dt, active) {
       const account = garageAccount(), memory = account.blueRoomAI;
       if (!memory.roaming || game.pendingRoundEnd) return;
       let pilot = currentBluePilot();
-      if (!pilot?.tank.alive) {
-        if (pilot) {
-          breakBlueLink(pilot);
-          for (const unit of pilot.units) releaseBlueUnit(unit);
-          game.tanks = game.tanks.filter(t => t !== pilot.tank);
-          for (const scene of linkedWorlds.values()) scene.tanks = scene.tanks.filter(t => t !== pilot.tank);
-        }
-        const fading = pilot?.fading;
-        pilot = newBluePilot(account);
-        if (fading) pilot.fading = fading;
-      }
+      if (!pilot) pilot = newBluePilot(account);
+      else if (!pilot.tank.alive) pilot = respawnBlueSquad(account, pilot);
       pilot.trail = Math.max(0, pilot.trail - dt);
       pilot.linkCooldown = Math.max(0, pilot.linkCooldown - dt);
       for (let i = pilot.fading.length - 1; i >= 0; i--) {
