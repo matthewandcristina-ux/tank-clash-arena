@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.14">
+  <meta name="tank-clash-build" content="2026.12.17.15">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1562,6 +1562,9 @@
     #touchLayer.garageControls .controlZone.p1 .goldenButton,
     #touchLayer.playgroundControls .controlZone.p1 .barricadeButton { display: none; }
     #touchLayer.garageControls .controlZone.p1::before { display: none; }
+    @media (max-height: 520px) {
+      #touchLayer.fullArena.singleControls .controlZone.p1::before { display: none; }
+    }
 
     #settingsMenu { background: rgba(20, 33, 61, .56); }
     #settingsMenu .menuPanel { width: min(94vw, 820px); }
@@ -1703,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.14</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.15</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2413,6 +2416,8 @@
       const roomControls = screen === "garage" || screen === "playground";
       touchLayer.classList.toggle("active", screen === "game" || roomControls);
       touchLayer.classList.toggle("garageControls", roomControls);
+      touchLayer.classList.toggle("fullArena", screen === "game" && game.mode === "single" &&
+        (bossStages.includes(game.level) || game.level === 38));
       touchLayer.classList.toggle("playgroundControls", screen === "playground");
       touchLayer.classList.toggle("singleControls", roomControls || (screen === "game" && (game.mode === "single" || game.mode === "siege" || game.mode === "blueRoom")));
       if (screen !== "game") hud.classList.remove("pickingMap");
@@ -5346,7 +5351,19 @@
     function loadProgress() {
       try {
         const saved = JSON.parse(localStorage.getItem("tank-clash-progress-v1") || "{}");
-        return saved && typeof saved === "object" ? saved : {};
+        if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+        if (!saved.sandCampaign) {
+          // Commit the checkpoint and the migration marker together, including inactive accounts.
+          const blueRoom = [];
+          for (const key of Object.keys(saved)) {
+            if (!/^(single|team):/.test(key) || !(saved[key] > 30)) continue;
+            if (key.startsWith("single:") && saved[key] >= 35) blueRoom.push(key);
+            saved[key] = 30;
+          }
+          saved.sandCampaign = { blueRoom };
+          try { localStorage.setItem("tank-clash-progress-v1", JSON.stringify(saved)); } catch {}
+        }
+        return saved;
       } catch {}
       return {};
     }
@@ -5367,12 +5384,17 @@
       return `${mode}:${ids}`;
     }
 
+    function campaignStage(mode, stage) {
+      const value = Math.max(1, Number(stage || 1));
+      return mode === "single" || mode === "team" ? Math.min(40, value) : value;
+    }
+
     function savedStageFor(mode, accounts = selectedAccounts()) {
-      return Math.max(1, Number(game.progress[progressKey(mode, accounts)] || 1));
+      return campaignStage(mode, game.progress[progressKey(mode, accounts)]);
     }
 
     function saveStageFor(mode, accounts, stage) {
-      game.progress[progressKey(mode, accounts)] = Math.max(1, Number(stage || 1));
+      game.progress[progressKey(mode, accounts)] = campaignStage(mode, stage);
       saveProgress();
     }
 
@@ -5389,7 +5411,8 @@
     }
 
     function blueRoomUnlocked() {
-      return selectedAccounts().some((account) => savedStageFor("single", [account]) >= 35);
+      return selectedAccounts().some(account => savedStageFor("single", [account]) >= 35 ||
+        game.progress.sandCampaign?.blueRoom?.includes(progressKey("single", [account])));
     }
 
     function updateBlueRoomButton() {
@@ -8073,9 +8096,11 @@
         aiDamage: 0
       } : null;
       game.activePlayers = startingPlayers;
-      const stage = mode === "siege" ? 1 : level ?? (mode === "versus" || mode === "versusTeams" || mode === "capturePvp" || mode === "captureBots" ? 1 : savedStageFor(mode, game.activePlayers));
+      const quickMatch = ["versus", "versusTeams", "capturePvp", "captureBots"].includes(mode);
+      const stage = mode === "siege" ? 1 : campaignStage(mode, level ?? (quickMatch ? 1 : savedStageFor(mode, startingPlayers)));
       game.level = isSoloMode(mode) ? stage : 1;
       game.wave = mode === "team" ? stage : 1;
+      game.ambushLine = 0;
       game.capture = isCaptureMode(mode) ? makeCaptureState() : null;
       game.siege = null;
       game.tanks = [];
@@ -8214,6 +8239,11 @@
     }
 
     function configureWorldSize(mode, stage) {
+      if ((mode === "single" || mode === "team") && stage === 38) {
+        WORLD.w = 2400;
+        WORLD.h = 1200;
+        return;
+      }
       if (mode === "blueRoom") {
         Object.assign(WORLD, BLUE_ROOM_SIZE);
         return;
@@ -8310,6 +8340,9 @@
     function playerSpawn(mode, index) {
       if (mode === "blueRoom") return { x: WORLD.w * .5, y: WORLD.h * .79 };
       const campaignStage = mode === "team" ? game.wave : game.level;
+      if (mode === "team" && campaignStage === 38) {
+        return { x: 165, y: WORLD.h / 2 + (index - 1.5) * 110 };
+      }
       if ((mode === "single" || mode === "team") && campaignStage === 31) {
         return { x: WORLD.w * .15 + 125, y: WORLD.h * .5 };
       }
@@ -9011,18 +9044,18 @@
       }
       if (game.mode === "team") {
         spawnSinglePlayerEnemies(difficulty);
-        if (difficulty !== 10 && difficulty !== 20) {
+        if (difficulty !== 10 && difficulty !== 20 && !isSandSetpiece(difficulty)) {
           const extra = Math.min(2 + Math.floor(difficulty / 8), 5);
           for (let i = 0; i < extra; i++) addSingleEnemy(100 + i, difficulty + 2, i % 3 === 0 && difficulty >= 25 ? "rocket" : i % 2 === 0 && difficulty >= 20 ? "machine" : "red");
         }
         for (const tank of game.tanks) {
           if (tank.controller !== "ai") continue;
-          const boss = tank.aiRole === "boss10" || tank.aiRole === "boss20" || tank.aiRole === "boss30";
+          const boss = isBossRole(tank.aiRole);
           tank.hp = Math.ceil(tank.hp * (boss ? 1.38 : 1.18));
           tank.maxHp = Math.ceil(tank.maxHp * (boss ? 1.38 : 1.18));
           tank.reloadTime = Math.max(boss ? .14 : .55, tank.reloadTime * (boss ? .72 : .9));
           tank.bulletSpeed = Math.ceil(tank.bulletSpeed * (boss ? 1.12 : 1));
-          tank.bulletDamage = Math.ceil(tank.bulletDamage * (boss ? 1.18 : 1.12));
+          if (tank.aiRole !== "sandGuard") tank.bulletDamage = Math.ceil(tank.bulletDamage * (boss ? 1.18 : 1.12));
         }
         return;
       }
@@ -9050,7 +9083,65 @@
       }
     }
 
+    const bossStages = [10, 20, 30, 35, 40];
+    const isSandSetpiece = level => level === 35 || level === 38 || level === 40;
+    const radialBoss = tank => tank.aiRole === "boss35" || tank.aiRole === "boss40";
+    const bossRoles = new Set(bossStages.map(stage => "boss" + stage));
+    const isBossRole = role => bossRoles.has(role);
+
+    function spawnSandCommand(level) {
+      if (level === 38) {
+        // Deploy only when a player crosses, so even a long-range laser cannot wake the ranks early.
+        game.ambushLine = WORLD.w * .54;
+        return;
+      }
+      const paired = level === 40;
+      const role = "boss" + level;
+      const hp = paired ? 1350 : 1100;
+      const boss = makeTank({
+        id: role, aiRole: role, name: paired ? "Dune Bastion" : "Sunburst",
+        team: "enemies", controller: "ai", x: WORLD.w * .56, y: WORLD.h / 2,
+        tankStyle: "heavy", bodyStyle: "heavy", color: "#dda95f", trackColor: "#795235",
+        visualScale: 2.6, r: 78, hp, maxHp: hp, speed: paired ? 100 : 162,
+        bulletSpeed: paired ? 510 : 480, bulletDamage: 9999, reloadTime: paired ? 3.7 : 1.85,
+        shellRadius: 14, scoreValue: 220, aimTier: 3
+      });
+      boss.reload = 1.5;
+      game.tanks.push(boss);
+      if (!paired) return;
+      for (let i = 0; i < 8; i++) {
+        // Offset the ring half a sector so none of the guards sits in a firing lane.
+        const angle = (i + .5) * Math.PI / 4;
+        const guard = makeTank({
+          id: "sentinel" + i, aiRole: "sandGuard", team: "enemies", controller: "ai",
+          x: boss.x + 236 * Math.cos(angle), y: boss.y + 236 * Math.sin(angle),
+          color: "#c68e4d", trackColor: "#664630", visualScale: 1.35, r: 34,
+          hp: 96, maxHp: 96, speed: 178, bulletSpeed: 495, bulletDamage: HULL_DAMAGE * 3,
+          reloadTime: 2.6, scoreValue: 24, aimTier: 3
+        });
+        guard.bodyAngle = guard.turretAngle = guard.stationAngle = angle;
+        game.tanks.push(guard);
+      }
+    }
+
+    function triggerSandAmbush() {
+      if (!game.ambushLine || !game.tanks.some(t => t.controller === "human" && t.alive && t.x >= game.ambushLine)) return;
+      game.ambushLine = 0;
+      for (let rank = 0; rank < 3; rank++) {
+        for (let row = 0; row < 8; row++) {
+          addSingleEnemy(rank * 8 + row, 38, rank === 2 ? "purple" : "red");
+          const tank = game.tanks[game.tanks.length - 1];
+          Object.assign(tank, {
+            x: WORLD.w - 510 + rank * 133, y: 124 + row * (WORLD.h - 248) / 7,
+            bodyAngle: Math.PI, turretAngle: Math.PI, sleepy: false, dormant: false,
+            charging: true, speed: 138 - rank * 12, reload: .65 + rank * .6 + row * .09
+          });
+        }
+      }
+    }
+
     function spawnSinglePlayerEnemies(level) {
+      if (isSandSetpiece(level)) return spawnSandCommand(level);
       if (level === 10) {
         game.tanks.push(makeTank({
           id: "boss10",
@@ -9366,6 +9457,14 @@
         add(WORLD.w - 42, 0, 42, WORLD.h, "wall");
       }
 
+      if (desert && isSandSetpiece(difficulty)) {
+        if (difficulty === 35) {
+          for (const x of [.24, .65]) for (const y of [.29, .71]) {
+            add(WORLD.w * x, WORLD.h * y - 22, WORLD.w * .17, 44, "desertWall");
+          }
+        }
+        return blocks;
+      }
       game.terrain = [];
       if (game.mode === "single" && difficulty === 1) return blocks;
       const singleTerrain = (game.mode === "single" || game.mode === "team") ? singlePlayerTerrainPlan(difficulty) : [];
@@ -9684,6 +9783,7 @@
           { kind: "mine", x: 675, y: 3160, r: 24, damage: 22, pulse: 4.2 }
         ];
       }
+      if (isSandSetpiece(difficulty)) return [];
       if ((mode === "single" || mode === "team") && difficulty >= 31) return makeDesertHazards(difficulty);
       if ((mode === "single" || mode === "team") && difficulty >= 21) return makeMines(difficulty);
       return [];
@@ -9736,6 +9836,15 @@
     function tickTankClocks(tank, dt) {
       updateShrinkPower(tank, dt);
       for (const key of reloadClocks) tank[key] = Math.max(0, tank[key] - dt);
+      if (tank.aiRole === "sandGuard") {
+        tank.shieldDown = Math.max(0, (tank.shieldDown || 0) - dt);
+        tank.shieldRipple = Math.max(0, (tank.shieldRipple || 0) - dt);
+        tank.shieldDelay = Math.max(0, (tank.shieldDelay || 0) - dt);
+        if (!tank.shieldDelay) tank.shieldHeat = Math.max(0, (tank.shieldHeat || 0) - dt * 1.5);
+      }
+      if (tank.secondVolley > 0 && (tank.secondVolley -= dt) <= 0 && roomAllowsFire()) {
+        fireRadialVolley(tank);
+      }
     }
 
     function roomAllowsFire() {
@@ -10032,6 +10141,7 @@
       if (isCaptureMode(game.mode)) updateCaptureRespawns(dt);
       updateSiege(dt);
       stepRoomPhysics(dt, { mission: true });
+      triggerSandAmbush();
       if (isCaptureMode(game.mode)) updateCapturePoint(dt);
       checkWinState();
     }
@@ -10586,7 +10696,63 @@
       }
     }
 
+    function driveSandBoss(tank, dt) {
+      tank.turretAngle = 0;
+      tank.aiThink -= dt;
+      const margin = tank.aiRole === "boss40" ? 345 : 152;
+      if (tank.aiThink <= 0 || !tank.destination || Math.hypot(tank.destination.x - tank.x, tank.destination.y - tank.y) < 25) {
+        // Only choose routes the entire rotating hull can clear, including the four sand walls.
+        tank.aiThink = 4 + Math.random() * 3;
+        for (let i = 0; i < 32; i++) {
+          const x = margin + Math.random() * (WORLD.w - 2 * margin);
+          const y = margin + Math.random() * (WORLD.h - 2 * margin);
+          if (Math.hypot(x - tank.x, y - tank.y) < 320) continue;
+          if (game.obstacles.some(w => segmentIntersectsRect(tank.x, tank.y, x, y,
+              { x: w.x - 104, y: w.y - 104, w: w.w + 208, h: w.h + 208 }))) continue;
+          tank.destination = { x, y };
+          break;
+        }
+      }
+      if (tank.destination) {
+        const angle = Math.atan2(tank.destination.y - tank.y, tank.destination.x - tank.x);
+        moveTank(tank, Math.cos(angle), Math.sin(angle), dt);
+      }
+      if (tank.reload <= 0) fire(tank);
+    }
+
+    const taserRange = 320;
+    function driveSandGuard(tank, dt) {
+      const boss = game.tanks.find(t => t.aiRole === "boss40" && t.alive && !t.capturedById && sameTeam(t.team, tank.team));
+      const target = nearestEnemy(tank);
+      if (!target) return;
+      const dx = target.x - tank.x, dy = target.y - tank.y;
+      const distance = Math.hypot(dx, dy);
+      const aim = Math.atan2(dy, dx);
+      const facing = boss && distance > 550 ? tank.stationAngle : aim;
+      tank.turretAngle = lerpAngle(tank.turretAngle, facing, Math.min(1, 3.6 * dt));
+      const x = boss ? boss.x + Math.cos(tank.stationAngle) * 236 : target.x - Math.cos(aim) * 190;
+      const y = boss ? boss.y + Math.sin(tank.stationAngle) * 236 : target.y - Math.sin(aim) * 190;
+      const reach = Math.max(16, Math.hypot(x - tank.x, y - tank.y));
+      moveTank(tank, (x - tank.x) / reach, (y - tank.y) / reach, dt);
+      if (distance <= taserRange && Math.cos(aim - tank.turretAngle) > .97 && hasLineOfSight(tank.x, tank.y, target.x, target.y)) fire(tank);
+    }
+
     function updateAiTank(tank, dt) {
+      if (radialBoss(tank)) return driveSandBoss(tank, dt);
+      if (tank.aiRole === "sandGuard") return driveSandGuard(tank, dt);
+      if (tank.charging) {
+        const target = nearestEnemy(tank);
+        if (!target) return;
+        const dx = target.x - tank.x, dy = target.y - tank.y;
+        if (Math.hypot(dx, dy) > 410) {
+          const angle = tank.turretAngle = Math.atan2(dy, dx);
+          moveTank(tank, Math.cos(angle), Math.sin(angle), dt);
+          if (tank.reload <= 0 && hasLineOfSight(tank.x, tank.y, target.x, target.y)) fire(tank);
+          return;
+        }
+        tank.charging = false;
+        tank.aiHasSpottedPlayer = true;
+      }
       if (tank.optionalSecret) {
         if (!game.sideRoom?.revealed) return;
         const target = nearestEnemy(tank);
@@ -11280,6 +11446,7 @@
     }
 
     function isPickupSpotClear(x, y, ignorePickup = null) {
+      if (game.ambushLine && x > game.ambushLine - 80) return false;
       for (const wall of game.obstacles) {
         const bounds = obstacleBounds(wall);
         const cx = clamp(x, bounds.x, bounds.x + bounds.w);
@@ -11446,6 +11613,31 @@
       return [{ x: tank.x + Math.cos(angle) * distance, y: tank.y + Math.sin(angle) * distance }];
     }
 
+    // Both the sprite and the muzzle positions use these world-fixed barrel offsets.
+    function sandBarrels(tank, visit) {
+      const paired = tank.aiRole === "boss40";
+      for (let i = 0; i < 8; i += paired ? 2 : 1) {
+        const angle = i * Math.PI / 4;
+        if (paired) visit(angle, -6);
+        visit(angle, paired ? 6 : 0);
+      }
+    }
+
+    function fireRadialVolley(tank) {
+      sandBarrels(tank, (angle, side) => {
+        const ax = Math.cos(angle), ay = Math.sin(angle);
+        const x = tank.x + (ax * 43 - ay * side) * tank.visualScale;
+        const y = tank.y + (ay * 43 + ax * side) * tank.visualScale;
+        projectileStoreFor(tank).push({
+          type: "shell", bossShell: true, owner: tank.id, team: tank.team, angle, x, y,
+          vx: ax * tank.bulletSpeed, vy: ay * tank.bulletSpeed, life: 10, r: tank.shellRadius,
+          damage: tank.bulletDamage, visualScale: 1.7, color: "#ffb347"
+        });
+        burst(x, y, "#ffcf78", 4, 140);
+      });
+      playCannonFireSound();
+    }
+
     function fire(tank) {
       if (!roomAllowsFire() || !tank.alive) return;
       if (tank.rocketPod) {
@@ -11453,15 +11645,32 @@
         return;
       }
       if (tank.reload > 0) return;
+      if (tank.aiRole === "sandGuard" && tank.shieldDown > 0) return;
       tank.reload = tank.reloadTime;
       if (tank.roaming) {
         garageAccount().blueRoomAI.shotsFired++;
       } else if (game.mode === "blueRoom" && tank.aiRole === "blueRoomSubject" && game.blueRoom?.phase === "active") {
         game.blueRoom.aiShots = (game.blueRoom.aiShots || 0) + 1;
       }
+      if (radialBoss(tank)) {
+        fireRadialVolley(tank);
+        if (tank.aiRole === "boss40") tank.secondVolley = .23;
+        return;
+      }
       const shotAngle = trainedShotAngle(tank);
       const ax = Math.cos(shotAngle);
       const ay = Math.sin(shotAngle);
+      if (tank.aiRole === "sandGuard") {
+        tank.shieldDown = 1;
+        const muzzle = 18 * tank.visualScale;
+        projectileStoreFor(tank).push({
+          type: "shell", taser: true, team: tank.team, owner: tank.id, angle: shotAngle,
+          x: tank.x + ax * muzzle, y: tank.y + ay * muzzle, vx: ax * tank.bulletSpeed, vy: ay * tank.bulletSpeed,
+          r: 7, life: (taserRange - muzzle) / tank.bulletSpeed, damage: tank.bulletDamage
+        });
+        playFrequencySweep(820, 115, .16, .075);
+        return;
+      }
       if (tank.rocketOnly) {
         fireRocket(tank, ax, ay);
         return;
@@ -11480,7 +11689,7 @@
       }
       const count = goldenShot ? 1 : tank.shellCount || 1;
       const raisedId = currentRaisedTerrainId(tank.x, tank.y);
-      const bossShell = tank.aiRole === "boss10" || tank.aiRole === "boss20" || tank.aiRole === "boss30";
+      const bossShell = isBossRole(tank.aiRole);
       const muzzles = electricTrackWeaponMuzzles(tank, 34, shotAngle);
       for (const muzzle of muzzles) {
         for (let i = 0; i < count; i++) {
@@ -11917,15 +12126,59 @@
           return;
         }
       }
-      hitShotTargets(bullet, targets);
+      hitShotTargets(bullet, targets, previousX, previousY);
     }
 
-    function hitShotTargets(bullet, targets) {
+    const guardRadius = 44, guardArc = .82;
+    const shieldColors = ["#148dff", "#17d881", "#ffca28", "#ff3b37"];
+
+    // Intersect the incoming ray with the forward arc drawn between the two emitters.
+    function guardIntercept(tank, sx, sy, ex, ey, padding = 0) {
+      if (tank.shieldDown > 0) return null;
+      const fx = sx - tank.x, fy = sy - tank.y, dx = ex - sx, dy = ey - sy;
+      const radius = guardRadius * tank.visualScale + padding;
+      const a = dx * dx + dy * dy, b = fx * dx + fy * dy;
+      if (!a || b >= 0) return null;
+      const disc = b * b - a * (fx * fx + fy * fy - radius * radius);
+      if (disc < 0) return null;
+      const t = Math.max(0, (-b - Math.sqrt(disc)) / a);
+      if (t > 1) return null;
+      const angle = Math.atan2(fy + dy * t, fx + dx * t);
+      if (Math.cos(angle - tank.turretAngle) < Math.cos(guardArc)) return null;
+      return { x: sx + dx * t, y: sy + dy * t, t, guard: tank, angle };
+    }
+
+    function absorbShieldHit(hit, heat) {
+      const tank = hit.guard;
+      tank.shieldHeat = (tank.shieldHeat || 0) + heat;
+      tank.shieldDelay = 1.2;
+      if (!tank.shieldRipple || tank.shieldRipple < .24 || heat >= 1) {
+        tank.shieldRipple = .38;
+        tank.rippleAngle = hit.angle - tank.turretAngle;
+        burst(hit.x, hit.y, "#a2eaff", 4, 86);
+      }
+      if (tank.shieldHeat >= 4) {
+        tank.shieldHeat = 0;
+        tank.shieldDown = 1;
+        burst(hit.x, hit.y, "#ff6249", 12, 135);
+        playFrequencySweep(430, 82, .2, .065);
+      }
+    }
+
+    function hitShotTargets(bullet, targets, previousX, previousY) {
       for (const tank of targets) {
         if (bullet.life <= 0) break;
         if (!tank.alive || tank.parked || tank.buried || (tank.forceField && game.blueRoom?.phase === "countdown") || tank.id === bullet.owner || sameTeam(tank.team, bullet.team)) continue;
         if (bullet.floatPassedTankIds?.includes(tank.id)) continue;
         const hitRadius = bullet.type === "rocket" ? Math.max(bullet.r, bullet.proximityRadius || bullet.r) : bullet.r;
+        if (tank.aiRole === "sandGuard") {
+          const hit = guardIntercept(tank, previousX, previousY, bullet.x, bullet.y, hitRadius);
+          if (hit) {
+            absorbShieldHit(hit, bullet.type === "rocket" ? 2 : 1);
+            bullet.life = 0;
+            return;
+          }
+        }
         if (circleTouchesTank(bullet.x, bullet.y, hitRadius, tank)) {
           if (bullet.type === "rocket") {
             if (floatDodgeHit(tank, "rocket")) {
@@ -12054,7 +12307,7 @@
     }
 
     function isBossBullet(bullet) {
-      return bullet.owner === "boss10" || bullet.owner === "boss20" || bullet.owner === "boss30";
+      return bullet.bossShell || isBossRole(bullet.owner);
     }
 
     function ricochetBossShell(bullet, hitVerticalSide, previousX, previousY) {
@@ -12114,6 +12367,7 @@
         segments.push(second.segment);
         hit = second.blocker;
       }
+      if (dt > 0 && hit?.guard) absorbShieldHit(hit, dt * 5);
       if (dt > 0 && hit?.tank) damageLaserTarget(tank, hit.tank, dt);
       if (dt > 0 && hit?.relay && tank.laserRelay !== hit.relay.id) triggerRelay(game.playground, hit.relay);
       tank.laserRelay = hit?.relay?.id;
@@ -12239,6 +12493,10 @@
         if (other.buried || other.id === tank.id || other.capturedById === tank.id) continue;
         if (!other.alive && !other.parked) continue;
         if (other.aiRole === "blueRoomSubject" && other.forceField && game.blueRoom?.phase === "countdown") continue;
+        if (other.aiRole === "sandGuard" && !sameTeam(other.team, tank.team)) {
+          const shield = guardIntercept(other, sx, sy, ex, ey);
+          if (shield && (!closest || shield.t < closest.t)) closest = shield;
+        }
         const hit = segmentTankHitPoint(sx, sy, ex, ey, other);
         if (!hit || (closest && closest.t <= hit.t)) continue;
         closest = !other.alive || other.parked || sameTeam(other.team, tank.team) ? hit : { ...hit, tank: other };
@@ -12356,6 +12614,7 @@
         game.hazards = game.hazards.filter((hazard) => !hazard.used);
       }
       for (const tank of game.tanks) {
+        if (radialBoss(tank)) continue;
         if (!tank.alive || tank.id === strike.owner || sameTeam(tank.team, strike.team)) continue;
         const distance = Math.hypot(tank.x - strike.x, tank.y - strike.y);
         if (circleTouchesTank(strike.x, strike.y, radius, tank)) {
@@ -12372,7 +12631,7 @@
     function goldenDamageAgainst(tank, bullet) {
       if (!bullet.golden) return null;
       if (tank.aiRole === "boss10") return Math.ceil(tank.maxHp / 2);
-      if (tank.aiRole === "boss20" || tank.aiRole === "boss30") return Math.ceil(tank.maxHp / 4);
+      if (isBossRole(tank.aiRole)) return Math.ceil(tank.maxHp / 4);
       return bullet.damage;
     }
 
@@ -12380,7 +12639,7 @@
       const goldenDamage = goldenDamageAgainst(tank, bullet);
       if (goldenDamage !== null) return goldenDamage;
       if (!bullet.cannon) return bullet.damage;
-      if (tank.aiRole === "boss10" || tank.aiRole === "boss20" || tank.aiRole === "boss30") return Math.ceil(tank.maxHp / 5);
+      if (isBossRole(tank.aiRole)) return Math.ceil(tank.maxHp / 5);
       return 9999;
     }
 
@@ -13072,16 +13331,16 @@
           reward: 0,
           accountIds: []
         });
-      } else if (enemies.length === 0) {
+      } else if (enemies.length === 0 && !game.ambushLine) {
         const bossReward = game.mode === "single" && game.level === 10;
         const reward = bossReward ? 200 : isSingleMode(game.mode) ? 20 + game.level * 8 : 24 + game.wave * 10;
-        const nextStage = isSingleMode(game.mode) ? game.level + 1 : game.mode === "team" ? game.wave + 1 : 1;
+        const nextStage = campaignStage(game.mode, roomStage(game) + 1);
         const goldenRewardIds = bossReward
           ? game.activePlayers.flatMap((account) => [account.id, account.id, account.id, account.id])
           : perfectGoldenWinners(players);
         queueEndRound({
           title: "Victory",
-          text: bossReward ? "Boss defeated. Earned 200 Steel Bucks and 4 Golden Bullets." : `Earned ${reward} Steel Bucks. The next arena brings tougher enemies.`,
+          text: bossReward ? "Boss defeated. Earned 200 Steel Bucks and 4 Golden Bullets." : `Earned ${reward} Steel Bucks. ${nextStage === roomStage(game) ? "Final boss defeated." : "The next arena brings tougher enemies."}`,
           flow: "next",
           reward,
           accountIds: game.activePlayers.map((account) => account.id),
@@ -13277,6 +13536,47 @@
       }
     }
 
+    function scheduleWorkshopStep(audio, output, step, start, noise) {
+      // A swung workbench rhythm: plucked bass, muted keys and tuned steel offcuts.
+      const bar = Math.floor(step / 8) % 16, beat = step % 8;
+      const chords = [[38, 53, 60, 64], [43, 53, 59, 62], [36, 52, 59, 62], [41, 52, 57, 60],
+        [34, 50, 57, 60], [33, 49, 55, 59]];
+      const changes = [0, 1, 2, 3, 0, 1, 0, 5, 0, 1, 2, 3, 4, 1, 0, 5];
+      const [root, ...keys] = chords[changes[bar]];
+      const hz = note => 440 * 2 ** ((note - 69) / 12);
+      const t = start + (beat % 2 ? .046 : 0);
+      if (beat === 0 || beat === 3 || beat === 4 || beat === 6) {
+        const bass = hz(beat === 3 ? root + 12 : beat === 4 ? root + 7 : beat === 6 ? chords[changes[(bar + 1) % 16]][0] - 1 : root);
+        scheduleAudioNote(audio, output, bass, t, beat === 0 ? 1.36 : .68, .124, "triangle", bass, .018);
+      }
+      if (beat === 1 || beat === 5 || (beat === 7 && bar % 4 === 3)) {
+        keys.forEach((note, i) => scheduleAudioNote(audio, output, hz(note), t + i * .014, .96, .044, "triangle"));
+      }
+      if (beat === 0 || beat === 4) scheduleAudioNote(audio, output, 112, t, .25, .12, "sine", 46, .008);
+      if (beat === 2 || beat === 6) {
+        const brush = audio.createBufferSource(), tone = audio.createBiquadFilter(), gain = audio.createGain();
+        brush.buffer = noise;
+        tone.type = "bandpass";
+        tone.frequency.value = beat === 2 ? 920 : 1560;
+        gain.gain.setValueAtTime(.0001, t);
+        gain.gain.exponentialRampToValueAtTime(.07, t + .016);
+        gain.gain.exponentialRampToValueAtTime(.0001, t + .2);
+        brush.connect(tone); tone.connect(gain); gain.connect(output);
+        brush.onended = () => { brush.disconnect(); tone.disconnect(); gain.disconnect(); };
+        brush.start(t);
+        scheduleAudioNote(audio, output, 210, t, .19, .046, "sine", 147);
+      }
+      const riffs = [[0, 0, 2, 3, 0, 0, 1, 0], [0, 2, 0, 0, 3, 0, 0, 0],
+        [1, 0, 0, 2, 0, 3, 0, 2], [0, 0, 1, 0, 0, 0, 0, 0]];
+      const pick = riffs[(bar + (bar >= 8 ? 2 : 0)) % 4][beat];
+      if (pick) {
+        const pitch = hz(keys[pick - 1] + 12);
+        scheduleAudioNote(audio, output, pitch, t, 1.15, .075, "sine");
+        scheduleAudioNote(audio, output, pitch * 2.74, t, .48, .022, "sine", pitch * 2.72, .006);
+        scheduleAudioNote(audio, output, pitch * 4.12, t, .19, .009, "sine", pitch * 4.12, .005);
+      }
+    }
+
     function updateMusic() {
       const audio = audioContext;
       if (!audio) return;
@@ -13311,9 +13611,16 @@
       if (!audible) return;
       if (music.nextTime < audio.currentTime) music.nextTime = audio.currentTime + .04;
       while (music.nextTime < audio.currentTime + .18) {
-        scheduleMusicStep(audio, music.gain, music.step, music.nextTime, music.noise);
-        music.step = (music.step + 1) % 256;
-        music.nextTime += musicStepDuration();
+        if (game.state === "garage") {
+          const step = music.workshopStep || 0;
+          scheduleWorkshopStep(audio, music.gain, step, music.nextTime, music.noise);
+          music.workshopStep = (step + 1) % 128;
+          music.nextTime += .3125;
+        } else {
+          scheduleMusicStep(audio, music.gain, music.step, music.nextTime, music.noise);
+          music.step = (music.step + 1) % 256;
+          music.nextTime += musicStepDuration();
+        }
       }
     }
 
@@ -13617,7 +13924,12 @@
         drawMapSpinner();
         return;
       }
-      if (game.airstrikeAim && game.state === "playing") {
+      const stage = roomStage(game);
+      if ((game.mode === "single" || game.mode === "team") &&
+          (bossStages.includes(stage) || (stage === 38 && !game.ambushLine))) {
+        game.cameraA = makeFullMapCamera(innerWidth, innerHeight);
+        drawWorld(game.cameraA, { x: 0, y: 0, w: innerWidth, h: innerHeight });
+      } else if (game.airstrikeAim && game.state === "playing") {
         game.cameraA = smoothCamera(game.cameraA, makeFullMapCamera(innerWidth, innerHeight));
         drawWorld(game.cameraA, { x: 0, y: 0, w: innerWidth, h: innerHeight });
       } else if (game.mode === "blueRoom" && game.state === "playing") {
@@ -13850,6 +14162,12 @@
 
       const cachedWalls = drawBattleScenery();
       drawSideRoomFloor();
+      if (game.ambushLine && (game.mode === "single" || game.mode === "team")) {
+        ctx.fillStyle = "rgba(174,31,21,.2)";
+        ctx.fillRect(game.ambushLine - 8, 42, 16, WORLD.h - 84);
+        ctx.fillStyle = "#e02f26";
+        ctx.fillRect(game.ambushLine - 3, 42, 6, WORLD.h - 84);
+      }
       if (game.mode === "air") drawAirArena();
       if (game.mode === "blueRoom" && !cachedWalls) drawBlueRoomCore();
       drawTrackMarks();
@@ -15836,7 +16154,8 @@
           ctx.scale(visualScale, visualScale);
           ctx.fillStyle = "rgba(20,33,61,.22)";
           ctx.beginPath();
-          ctx.arc(0, (tank.baseRadius || tank.r) * .4, (tank.baseRadius || tank.r) * .92, 0, Math.PI * 2);
+          const radius = radialBoss(tank) || tank.aiRole === "sandGuard" ? tank.r / visualScale : (tank.baseRadius || tank.r);
+          ctx.arc(0, radius * .4, radius * .92, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
@@ -15933,7 +16252,7 @@
       if (part === "hull") return;
       ctx.save();
       ctx.translate(tank.x, tank.y);
-      ctx.rotate(tank.turretAngle);
+      if (!radialBoss(tank)) ctx.rotate(tank.turretAngle);
       ctx.scale(visualScale, visualScale);
       drawTurret(tank, blue);
       ctx.restore();
@@ -15975,7 +16294,118 @@
       };
     }
 
+    function drawSunburst(tank) {
+      const paint = tank.topColor;
+      const steel = "#293341";
+      const ready = tank.reload < .38;
+      sandBarrels(tank, (angle, side) => {
+        ctx.save();
+        ctx.rotate(angle);
+        ctx.translate(0, side);
+        ctx.fillStyle = steel;
+        roundRect(11, -5.6, 32, 11.2, 2);
+        ctx.fill();
+        ctx.fillStyle = shade(paint, -.2);
+        ctx.fillRect(13, -4, 23, 8);
+        ctx.fillStyle = shade(paint, .35);
+        ctx.fillRect(15, -3.7, 19, 2.6);
+        ctx.fillStyle = steel;
+        ctx.fillRect(24, -5, 2, 10);
+        ctx.fillRect(34, -6, 8, 12);
+        ctx.fillStyle = ready ? "#ff8044" : "#a0aeb6";
+        ctx.fillRect(36, -4.5, 4, 9);
+        ctx.restore();
+      });
+      for (const [r, fill] of [[20, steel], [17, paint], [12, shade(paint, -.35)], [9, steel], [6, ready ? "#ff8240" : "#ffcf70"]]) {
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (i + .5) * Math.PI / 4;
+          ctx.lineTo(r * Math.cos(a), r * Math.sin(a));
+        }
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = "#fff0c7";
+        ctx.fillRect(13, -1, 2, 2);
+      }
+    }
+
+    function drawSandGuard(tank) {
+      const active = !(tank.shieldDown > 0);
+      const color = active ? shieldColors[Math.floor(tank.shieldHeat || 0)] : "#53667b";
+      ctx.lineCap = "round";
+      const steel = "#15283d";
+      ctx.fillStyle = steel;
+      roundRect(-15, -15, 32, 30, 8);
+      ctx.fill();
+      ctx.fillStyle = tank.topColor;
+      roundRect(-12, -11, 19, 22, 5);
+      ctx.fill();
+      ctx.fillStyle = steel;
+      ctx.fillRect(-7, -6, 3, 12);
+      ctx.fillRect(-1, -6, 3, 12);
+      ctx.fillStyle = active ? "#89ecff" : "#467fa8";
+      ctx.fillRect(11, -3, 7, 6);
+      // Two rigid tines feed the middle of the field, leaving the tips of the arc free.
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(1, side);
+        ctx.fillStyle = steel;
+        ctx.beginPath();
+        ctx.moveTo(4, 6);
+        ctx.lineTo(37, 6);
+        ctx.lineTo(37, 13);
+        ctx.lineTo(26, 16);
+        ctx.lineTo(4, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#4882b7";
+        ctx.fillRect(8, 8, 17, 6);
+        ctx.fillStyle = "#b6dcf1";
+        ctx.fillRect(8, side > 0 ? 8 : 11, 17, 3);
+        ctx.fillStyle = active ? "#188cff" : "#58778c";
+        ctx.fillRect(27, 7, 9, 6);
+        if (active) {
+          ctx.fillStyle = color;
+          ctx.fillRect(36, 7, 7, 5);
+          ctx.fillStyle = "#e2ffff";
+          ctx.fillRect(30, 8.5, 13, 2);
+        }
+        ctx.restore();
+      }
+      if (!active) return;
+      ctx.beginPath();
+      ctx.arc(0, 0, guardRadius, -guardArc, guardArc);
+      ctx.fillStyle = color + "44";
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 6;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#edffff";
+      ctx.stroke();
+      if (tank.shieldRipple > 0) {
+        const progress = 1 - tank.shieldRipple / .38;
+        ctx.rotate(tank.rippleAngle);
+        for (const delay of [0, .24]) {
+          if (progress <= delay) continue;
+          ctx.globalAlpha = 1 - progress + delay;
+          ctx.beginPath();
+          ctx.arc(guardRadius, 0, 2 + (progress - delay) * 24, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+
     function drawTurret(tank, blue) {
+      if (radialBoss(tank)) return drawSunburst(tank);
+      if (tank.aiRole === "sandGuard") return drawSandGuard(tank);
       const paint = turretPainter(tank);
       if (tank.gunStyle === "laser") {
         const hot = tank.laserTime > 0;
@@ -16747,13 +17177,14 @@
     }
 
     function drawHealth(tank) {
-      const w = 54;
+      const w = radialBoss(tank) ? 156 : 54;
+      const y = tank.y - (radialBoss(tank) ? 135 : tank.aiRole === "sandGuard" ? 75 : 45);
       const pct = tank.hp / tank.maxHp;
       ctx.fillStyle = "rgba(20,33,61,.34)";
-      roundRect(tank.x - w / 2, tank.y - 45, w, 8, 4);
+      roundRect(tank.x - w / 2, y, w, 8, 4);
       ctx.fill();
       ctx.fillStyle = pct > .5 ? "#2ec4b6" : pct > .25 ? "#ff9f1c" : "#ef476f";
-      roundRect(tank.x - w / 2, tank.y - 45, w * pct, 8, 4);
+      roundRect(tank.x - w / 2, y, w * pct, 8, 4);
       ctx.fill();
     }
 
@@ -16869,7 +17300,37 @@
       }
       ctx.rotate(bullet.angle);
       ctx.scale(bullet.visualScale || 1, bullet.visualScale || 1);
-      if (bullet.type === "rocket") {
+      if (bullet.bossShell) {
+        ctx.fillStyle = "#ff842580";
+        ctx.beginPath();
+        ctx.moveTo(-27, 0);
+        ctx.lineTo(-6, -6);
+        ctx.lineTo(-6, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#492623";
+        roundRect(-12, -8, 25, 16, 7);
+        ctx.fill();
+        ctx.fillStyle = "#ff7c24";
+        roundRect(-9, -5, 19, 10, 5);
+        ctx.fill();
+        ctx.fillStyle = "#fff8d5";
+        ctx.fillRect(1, -3, 6, 6);
+      } else if (bullet.taser) {
+        ctx.beginPath();
+        ctx.moveTo(-19, -2);
+        ctx.lineTo(-9, 3);
+        ctx.lineTo(-3, -4);
+        ctx.lineTo(6, 2);
+        ctx.lineTo(12, 0);
+        ctx.strokeStyle = "#146ae7";
+        ctx.lineWidth = 9;
+        ctx.lineJoin = "round";
+        ctx.stroke();
+        ctx.strokeStyle = "#c9ffff";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (bullet.type === "rocket") {
         ctx.fillStyle = bullet.himarsRocket ? "#8d41c7" : "#ef476f";
         roundRect(-10, -5, 24, 10, 5);
         ctx.fill();
