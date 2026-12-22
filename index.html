@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.12">
+  <meta name="tank-clash-build" content="2026.12.17.13">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1703,7 +1703,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.12</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.13</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -15744,15 +15744,35 @@
       drawTankParts(tank, part);
     }
 
+    function paintFront(spray) {
+      const progress = clamp((spray.elapsed - .12) / (garageSpreadDuration - .12), 0, 1);
+      if (!progress) return null;
+      const { x, y, reach } = spray.origin;
+      // Branches run ahead of a growing pool, clipped to the real painted shapes.
+      const radius = reach * Math.pow(progress, 1.35);
+      const front = new Path2D();
+      for (let i = 0; i < 96; i++) {
+        const a = i * Math.PI / 48;
+        const vein = Math.pow(Math.max(0, Math.cos(11 * a + Math.sin(5 * a))), 6);
+        const edge = radius + Math.sin(progress * Math.PI) * (vein * 9 + 2 * Math.sin(17 * a));
+        front.lineTo(x + Math.cos(a) * edge, y + Math.sin(a) * edge);
+      }
+      front.closePath();
+      return front;
+    }
+
+    function activePaint(tank, part) {
+      if (game.mode !== "garage" || tank.controller !== "human" || !game.garage.paintSprays.length) return null;
+      return game.garage.paintSprays.filter(s => s.accountId === tank.accountId &&
+        s.index === tank.tankSlotIndex && s.part === part && s.before !== s.color);
+    }
+
     // Paint in each part's own coordinates, so the seam turns with the gun or hull.
     function drawPaintLayer(tank, part, draw) {
       const base = tank[paintField[part]], halves = tank.halfPaint?.[part];
-      const sprays = game.mode === "garage" && tank.controller === "human" ? game.garage.paintSprays : null;
-      if (!halves && !sprays?.length) return draw(base);
-
+      const active = activePaint(tank, part);
+      if (!halves && !active?.length) return draw(base);
       const left = halves?.left || base, right = halves?.right || base;
-      const active = sprays?.filter(s => s.accountId === tank.accountId &&
-        s.index === tank.tankSlotIndex && s.part === part && s.before !== s.color);
       if (left === right && !active?.length) return draw(left);
 
       const drone = part === "drone";
@@ -15770,20 +15790,9 @@
         }
         const spray = active?.find(s => s.side === side);
         if (spray) {
-          const progress = clamp((spray.elapsed - .12) / (garageSpreadDuration - .12), 0, 1);
-          if (!progress) draw(spray.before);
+          const front = paintFront(spray);
+          if (!front) draw(spray.before);
           else {
-            const { x, y, reach } = spray.origin;
-            // Branches run ahead of a growing pool, clipped to the real painted shapes.
-            const radius = reach * Math.pow(progress, 1.35);
-            const front = new Path2D();
-            for (let i = 0; i < 96; i++) {
-              const a = i * Math.PI / 48;
-              const vein = Math.pow(Math.max(0, Math.cos(11 * a + Math.sin(5 * a))), 6);
-              const edge = radius + Math.sin(progress * Math.PI) * (vein * 9 + 2 * Math.sin(17 * a));
-              front.lineTo(x + Math.cos(a) * edge, y + Math.sin(a) * edge);
-            }
-            front.closePath();
             const outside = new Path2D(front);
             outside.rect(-100, -100, 200, 200);
             ctx.save();
@@ -15926,35 +15935,66 @@
       ctx.translate(tank.x, tank.y);
       ctx.rotate(tank.turretAngle);
       ctx.scale(visualScale, visualScale);
-      drawPaintLayer(tank, "top", color => drawTurret(tank, color, blue));
+      drawTurret(tank, blue);
       ctx.restore();
     }
 
-    function drawTurret(tank, color, blue) {
-      ctx.fillStyle = shade(color, -.15);
+    // Each gun shape has one continuous fill. Only its paint changes at the
+    // centerline; lenses, highlights and launch tubes never get cut in half.
+    function turretPainter(tank) {
+      const halves = tank.halfPaint?.top;
+      let left = halves?.left || tank.topColor, right = halves?.right || tank.topColor;
+      const patches = activePaint(tank, "top")?.map(spray => {
+        if (spray.side === "left") left = spray.before;
+        else right = spray.before;
+        const half = new Path2D();
+        half.rect(-32, spray.side === "left" ? -32 : 0, 112, 32);
+        return { half, front: paintFront(spray), color: spray.color };
+      });
+
+      return (amount, stroke = false) => {
+        const style = stroke ? "strokeStyle" : "fillStyle";
+        if (left === right) ctx[style] = shade(left, amount);
+        else {
+          const paint = ctx.createLinearGradient(0, -1, 0, 1);
+          paint.addColorStop(.5, shade(left, amount));
+          paint.addColorStop(.5, shade(right, amount));
+          ctx[style] = paint;
+        }
+        if (stroke) ctx.stroke(); else ctx.fill();
+        if (!patches) return;
+        for (const { half, front, color } of patches) {
+          if (!front) continue;
+          ctx.save();
+          ctx.clip(half);
+          ctx.clip(front);
+          ctx[style] = shade(color, amount);
+          if (stroke) ctx.stroke(); else ctx.fill();
+          ctx.restore();
+        }
+      };
+    }
+
+    function drawTurret(tank, blue) {
+      const paint = turretPainter(tank);
       if (tank.gunStyle === "laser") {
         const hot = tank.laserTime > 0;
         const warming = tank.laserCooldown <= 0;
-        ctx.fillStyle = shade(color, -.34);
         roundRect(-10, -11, 60, 22, 6);
-        ctx.fill();
-        ctx.fillStyle = shade(color, -.58);
+        paint(-.34);
         roundRect(-4, -7, 45, 14, 4);
-        ctx.fill();
-        ctx.fillStyle = shade(color, -.28);
+        paint(-.58);
         roundRect(22, -8, 10, 16, 4);
-        ctx.fill();
+        paint(-.28);
         ctx.fillStyle = hot ? "#69e7ff" : warming ? "#2ec4b6" : "#8093a8";
         roundRect(6, -4, 17, 8, 4);
         ctx.fill();
         roundRect(31, -4, 12, 8, 4);
         ctx.fill();
-        ctx.fillStyle = shade(color, -.34);
         roundRect(42, -10, 9, 20, 4);
-        ctx.fill();
-        ctx.fillStyle = shade(color, -.58);
+        paint(-.34);
         roundRect(49, -6, 8, 12, 3);
-        ctx.fill();
+        paint(-.58);
         ctx.fillStyle = hot ? "#69e7ff" : "#fff7df";
         roundRect(54, -4, 5, 8, 2);
         ctx.fill();
@@ -15978,12 +16018,10 @@
         ctx.save();
         // A top-down launcher lifts in place instead of sliding sideways like a turret.
         ctx.scale(1, 1 - raised * .1);
-        ctx.fillStyle = shade(color, -.32);
         roundRect(-13, -22, 48, 44, 7);
-        ctx.fill();
-        ctx.fillStyle = shade(color, -.08);
+        paint(-.32);
         roundRect(-8, -18, 38, 36, 5);
-        ctx.fill();
+        paint(-.08);
         for (let row = 0; row < 3; row++) {
           for (let column = 0; column < 2; column++) {
             ctx.fillStyle = "#101923";
@@ -15999,19 +16037,18 @@
         ctx.restore();
       } else if (tank.gunStyle === "double") {
         roundRect(-8, -12, 44, 9, 4);
-        ctx.fill();
+        paint(-.15);
         roundRect(-8, 3, 44, 9, 4);
-        ctx.fill();
+        paint(-.15);
       } else if (tank.gunStyle === "cannon") {
         roundRect(-9, -13, 62, 26, 8);
-        ctx.fill();
-        ctx.fillStyle = shade(color, -.32);
+        paint(-.15);
         roundRect(32, -10, 24, 20, 7);
-        ctx.fill();
+        paint(-.32);
       } else {
         const heavyGun = tank.gunStyle === "heavy";
         roundRect(-8, heavyGun ? -10 : -8, heavyGun ? 56 : 42, heavyGun ? 20 : 16, 6);
-        ctx.fill();
+        paint(-.15);
         if (blue) {
           ctx.save();
           ctx.clip();
@@ -16030,13 +16067,18 @@
         ctx.fill();
       }
       if (!tank.rocketPod) {
-        ctx.fillStyle = blue ? "#081727" : shade(color, -.08);
         ctx.beginPath();
         ctx.arc(0, 0, 14, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = blue ? "#759ac0" : shade(color, -.28);
         ctx.lineWidth = 4;
-        ctx.stroke();
+        if (blue) {
+          ctx.fillStyle = "#081727";
+          ctx.fill();
+          ctx.strokeStyle = "#759ac0";
+          ctx.stroke();
+        } else {
+          paint(-.08);
+          paint(-.28, true);
+        }
         if (blue) {
           ctx.shadowColor = "#00ddff"; ctx.shadowBlur = 5;
           ctx.fillStyle = "#50faff"; roundRect(-2, -8, 4, 16, 2); ctx.fill();
