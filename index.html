@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.22">
+  <meta name="tank-clash-build" content="2026.12.17.23">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.22</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.23</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -3139,6 +3139,7 @@
         shellCount: tankClass.shellCount || 1, shellRadius: tankClass.shellRadius || 7,
         laserGun: !!tankClass.laserGun, cannonGun: !!tankClass.cannonGun, rocketPod: !!tankClass.rocketPod,
         trackingRockets: !!upgrades.trackingRockets, waterGlide: !!tankClass.waterGlide, floatDodge: !!tankClass.floatDodge,
+        rocketTier: upgrades.bulletSpeed || 0,
         electricTracks: !!tankClass.electricSplit,
         shrinkBody: !!account.mysteryShrinkUnlocked && !!tankClass.shrinkBody,
         laserLevel: upgrades.laser || 0, armorLevel: armorLevel + (tankClass.armorLevel || 0),
@@ -3160,7 +3161,7 @@
     // Only portable state crosses a door. Positions, targets, round rewards and
     // one-use mission items belong to the room, not the account's tank slot.
     const tankTimers = new WeakMap();
-    const reloadClocks = ["reload", "rocketReload", "launcherReload", "mineReload", "barricadeCooldown", "laserCooldown", "laserBlockedTime"];
+    const reloadClocks = ["reload", "rocketReload", "launcherReload", "mineReload", "barricadeCooldown", "laserCooldown", "laserBlockedTime", "shockTime"];
 
     function rememberTank(tank) {
       if (!tank || tank.controller !== "human") return;
@@ -3568,7 +3569,7 @@
       "x", "y", "hp", "maxHp", "speed", "name", "tankStyle", "bodyStyle", "gunStyle",
       "accuracyTraining", "armorLevel", "reloadTime", "bulletSpeed", "bulletDamage", "shellCount",
       "shellColor", "laserGun", "laserLevel", "cannonGun", "rocketPod", "trackingRockets",
-      "rocketLevel", "rocketOnly", "rocketDamage", "rocketSpeed", "rocketProximity",
+      "rocketLevel", "rocketOnly", "rocketDamage", "rocketSpeed", "rocketProximity", "rocketTier",
       "rocketReloadTime", "launcherReloadTime", "dualLauncher", "electricTracks", "shrinkBody",
       "waterGlide", "floatDodge", "repairDroneLevel", "droneColor", "mineDropper", "mineDestroyer",
       "barricadeUpgrade", "airstrikeLevel", "aiRole", "aimTier", "fixedGun", "scoreValue"
@@ -4146,6 +4147,12 @@
       };
       for (const tank of tanks) {
         if (tank.buried || (!tank.parked && tank.id !== bullet.owner && (!tank.team || !sameTeam(tank.team, bullet.team)))) continue;
+        // Give shots from either gun room to clear the combined hull and split tracks.
+        if (bullet.owner != null && (tank.capturedById === bullet.owner || tank.electricCapturedId === bullet.owner ||
+            (tank.id === bullet.owner && (tank.capturedById || tank.electricCapturedId)))) {
+          if (!bullet.pairCleared && Math.hypot(sx - tank.x, sy - tank.y) < 80 * (tank.shrinkTime > 0 ? .5 : 1) + radius) continue;
+          bullet.pairCleared = true;
+        }
         check(tank, tank.id === bullet.owner);
       }
       for (const wreck of wrecks) {
@@ -7923,7 +7930,10 @@
       rocketUpgradeText.textContent = game.upgrades.rocket ? "Equipped - Adds a slow side rocket launcher." : "Locked - Adds a slow-loading side rocket.";
       reloadUpgradeText.textContent = `Level ${game.upgrades.reload}/3 - Cannon and rocket reload times ${game.upgrades.reload * 12}% shorter.`;
       speedUpgradeText.textContent = `Level ${game.upgrades.speed}/5 - Tank speed +${game.upgrades.speed * 20}.`;
-      bulletSpeedUpgradeText.textContent = `Level ${game.upgrades.bulletSpeed}/3 - Shell speed +${game.upgrades.bulletSpeed * 55}.`;
+      const tier = game.upgrades.bulletSpeed;
+      const rockets = ["Orange", "Purple", "Red", "Electric blue"][tier];
+      bulletSpeedUpgradeText.textContent = `Level ${tier}/3 - Shell and rocket speed +${tier * 55}. ${rockets} rockets.` +
+        (tier === 3 ? " Electric splash slows nearby tanks for 0.75s." : "");
       airstrikeUpgradeText.textContent = game.upgrades.airstrike ? "Equipped - One huge missile strike per battle." : "Locked - Once per battle map missile.";
       bombDropperUpgradeText.textContent = game.upgrades.bombDropper ? "Equipped - Drop a rear bomb during battle." : "Locked - Drop bombs behind your tank.";
       laserUpgradeText.textContent = laserCost === "locked" ? "Locked - Buy the Laser Gun in Tank Bay first." : `Level ${game.upgrades.laser}/3 - Beam power +${game.upgrades.laser * 25}%.`;
@@ -8589,6 +8599,8 @@
         laserGun: !!config.laserGun,
         cannonGun: !!config.cannonGun,
         rocketPod: !!config.rocketPod,
+        rocketTier: config.rocketTier || 0,
+        shockTime: 0,
         trackingRockets: !!config.trackingRockets,
         launcherState: "ready",
         launcherRaise: 0,
@@ -9909,8 +9921,9 @@
 
     function applyShrinkScale(tank) {
       const scale = tank.alive && tank.shrinkTime > 0 ? .5 : 1;
-      tank.visualScale = (tank.baseVisualScale || 1) * scale;
-      tank.r = (tank.baseRadius || 25) * scale;
+      const dockedBoss = tank.capturedById && isBossRole(tank.aiRole);
+      tank.visualScale = (dockedBoss ? 1.2 : tank.baseVisualScale || 1) * scale;
+      tank.r = (dockedBoss ? 32 : tank.baseRadius || 25) * scale;
       tank.shellRadius = (tank.baseShellRadius || 7) * scale;
     }
 
@@ -10043,7 +10056,9 @@
 
     function restoreStoredCapture(owner, slot, tanks = null) {
       if (!slot?.capturedTank || !owner.electricTracks || !owner.alive) return;
-      const captured = makeTank({ ...slot.capturedTank, id: `carried-${owner.id}`, controller: "captured", team: owner.team, playerIndex: owner.playerIndex });
+      const saved = slot.capturedTank;
+      const captured = makeTank({ ...saved, r: saved.baseRadius || saved.r, visualScale: saved.baseVisualScale || saved.visualScale,
+        shellRadius: saved.baseShellRadius || saved.shellRadius, id: `carried-${owner.id}`, controller: "captured", team: owner.team, playerIndex: owner.playerIndex });
       captured.capturedById = owner.id;
       captured.capturedOriginalTeam = "enemies";
       captured.capturedOriginalController = "ai";
@@ -10437,7 +10452,7 @@
 
     // Plan only on recall or obstruction. The grid supplies waypoints, never
     // positions: moveTank still owns speed, turning, impacts and collisions.
-    function blueRecallPath(tank, goal) {
+    function tankRoute(tank, goal, wallMargin = 44) {
       const size = 22, bounds = tank.playgroundBounds || WORLD;
       const edge = battleRimDepth() + 32;
       const left = (bounds.x || 0) + edge, top = (bounds.y || 0) + edge;
@@ -10457,7 +10472,7 @@
         for (let y = y0; y <= y1; y++) grid.fill(-1, y * cols + x0, y * cols + x1 + 1);
       };
       for (const wall of game.obstacles) {
-        if (isSolidTankObstacle(wall)) block(obstacleBounds(wall), 44);
+        if (isSolidTankObstacle(wall)) block(obstacleBounds(wall), wallMargin);
       }
       const targets = tank.garageWorld ? garageProjectileTargets(garageLayout()) : game.tanks;
       const clearance = tankHitbox(tank).w / 2 + 4;
@@ -10529,7 +10544,7 @@
         return;
       }
       if (!unit.recallPath) {
-        unit.recallPath = blueRecallPath(tank, goal);
+        unit.recallPath = tankRoute(tank, goal);
         unit.stuck = 0;
       }
       const path = unit.recallPath;
@@ -10711,12 +10726,71 @@
       }
     }
 
-    function driveSandBoss(tank, dt) {
+    function sandAim(tank, target) {
+      const range = Math.hypot(target.x - tank.x, target.y - tank.y);
+      const lead = clamp((range - 43 * tank.visualScale) / tank.bulletSpeed, 0, .75);
+      return { x: clamp(target.x + target.vx * lead, 48, WORLD.w - 48),
+        y: clamp(target.y + target.vy * lead, 48, WORLD.h - 48) };
+    }
+
+    function sunburstRoute(tank, aim) {
+      // Project onto each fixed firing lane. Approach along the lane once lined up.
+      const clearance = tankHitbox(tank).w / 2 + 10;
+      const blocked = (x, y, endX, endY, pad) => game.obstacles.some(w => isSolidTankObstacle(w) &&
+        segmentIntersectsRect(x, y, endX, endY, { x: w.x - pad, y: w.y - pad, w: w.w + 2 * pad, h: w.h + 2 * pad }));
+      let best = null;
+      sandBarrels(tank, angle => {
+        const ax = Math.cos(angle), ay = Math.sin(angle);
+        const along = (aim.x - tank.x) * ax + (aim.y - tank.y) * ay;
+        const approach = Math.max(220, along + clamp(480 - along, -150, 150));
+        for (const distance of [approach, along, 480, 320, 220]) {
+          if (distance < 200) continue;
+          const x = aim.x - ax * distance, y = aim.y - ay * distance;
+          if (x < 120 || x > WORLD.w - 120 || y < 120 || y > WORLD.h - 120 ||
+              blocked(x, y, x, y, clearance) || blocked(x, y, aim.x, aim.y, tank.shellRadius)) continue;
+          const detour = blocked(tank.x, tank.y, x, y, clearance);
+          const cost = Math.hypot(x - tank.x, y - tank.y) + .35 * Math.abs(distance - 480) +
+            (detour ? 300 : 0) + (distance === approach ? 0 : 170);
+          if (!best || cost < best.cost) best = { x, y, cost, detour };
+        }
+      });
+      if (!best) return [];
+      return best.detour ? tankRoute(tank, best, clearance) : [best];
+    }
+
+    function driveSunburst(tank, target, dt) {
       tank.turretAngle = 0;
+      const aim = sandAim(tank, target);
       tank.aiThink -= dt;
-      const margin = tank.aiRole === "boss40" ? 345 : 152;
+      if (tank.aiThink <= 0 || !tank.firingRoute) {
+        tank.aiThink = .2;
+        tank.firingRoute = sunburstRoute(tank, aim);
+      }
+      const route = tank.firingRoute;
+      while (route.length && Math.hypot(route.at(-1).x - tank.x, route.at(-1).y - tank.y) < 3) route.pop();
+      const next = route.at(-1) || tank;
+      const dx = next.x - tank.x, dy = next.y - tank.y;
+      const distance = Math.max(1, Math.hypot(dx, dy), tank.speed * dt);
+      moveTank(tank, dx / distance, dy / distance, dt);
+      if (tank.reload > 0) return;
+      const bearing = Math.atan2(aim.y - tank.y, aim.x - tank.x);
+      const barrel = Math.round(bearing / (Math.PI / 4)) * Math.PI / 4;
+      const miss = Math.abs(Math.sin(bearing - barrel)) * Math.hypot(aim.x - tank.x, aim.y - tank.y);
+      tank.aimWait = (tank.aimWait || 0) + dt;
+      if (miss < target.r + tank.shellRadius * .5 || tank.aimWait > 1.1) {
+        fire(tank);
+        tank.aimWait = 0;
+      }
+    }
+
+    function driveSandBoss(tank, dt) {
+      const target = nearestEnemy(tank);
+      if (!target) return;
+      if (tank.aiRole === "boss35") return driveSunburst(tank, target, dt);
+      tank.aiThink -= dt;
+      const margin = 345;
       if (tank.aiThink <= 0 || !tank.destination || Math.hypot(tank.destination.x - tank.x, tank.destination.y - tank.y) < 25) {
-        // Only choose routes the entire rotating hull can clear, including the four sand walls.
+        // Leave space around the hull for the guard ring.
         tank.aiThink = 4 + Math.random() * 3;
         for (let i = 0; i < 32; i++) {
           const x = margin + Math.random() * (WORLD.w - 2 * margin);
@@ -10730,9 +10804,17 @@
       }
       if (tank.destination) {
         const angle = Math.atan2(tank.destination.y - tank.y, tank.destination.x - tank.x);
-        moveTank(tank, Math.cos(angle), Math.sin(angle), dt);
+        const pace = tank.turningBatteries ? .4 : 1;
+        moveTank(tank, Math.cos(angle) * pace, Math.sin(angle) * pace, dt);
       }
-      if (tank.reload <= 0) fire(tank);
+      const aim = sandAim(tank, target);
+      const bearing = Math.atan2(aim.y - tank.y, aim.x - tank.x);
+      // Rotate the nearest of the four barrel pairs, not the whole hull.
+      const delta = bearing - tank.turretAngle;
+      const turn = delta - Math.round(delta / (Math.PI / 2)) * Math.PI / 2;
+      tank.turningBatteries = Math.abs(turn) > .04;
+      tank.turretAngle += clamp(turn, -.55 * dt, .55 * dt);
+      if (tank.reload <= 0 && Math.abs(turn) < .018) fire(tank);
     }
 
     const taserRange = 320;
@@ -10743,10 +10825,11 @@
       const dx = target.x - tank.x, dy = target.y - tank.y;
       const distance = Math.hypot(dx, dy);
       const aim = Math.atan2(dy, dx);
-      const facing = boss && distance > 550 ? tank.stationAngle : aim;
+      const station = tank.stationAngle + (boss?.turretAngle || 0);
+      const facing = boss && distance > 550 ? station : aim;
       tank.turretAngle = lerpAngle(tank.turretAngle, facing, Math.min(1, 3.6 * dt));
-      const x = boss ? boss.x + Math.cos(tank.stationAngle) * 236 : target.x - Math.cos(aim) * 190;
-      const y = boss ? boss.y + Math.sin(tank.stationAngle) * 236 : target.y - Math.sin(aim) * 190;
+      const x = boss ? boss.x + Math.cos(station) * 236 : target.x - Math.cos(aim) * 190;
+      const y = boss ? boss.y + Math.sin(station) * 236 : target.y - Math.sin(aim) * 190;
       const reach = Math.max(16, Math.hypot(x - tank.x, y - tank.y));
       moveTank(tank, (x - tank.x) / reach, (y - tank.y) / reach, dt);
       if (distance <= taserRange && Math.cos(aim - tank.turretAngle) > .97 && hasLineOfSight(tank.x, tank.y, target.x, target.y)) fire(tank);
@@ -11018,7 +11101,7 @@
       const wreckSlow = tank.waterGlide ? 1 : wreckSlowAt(tank.x, tank.y, tank.r, wrecks);
       const terrainSlow = tank.waterGlide ? 1 : terrainSlowAt(tank.x, tank.y, tank.r);
       const splitSpeed = electricSplitActive(tank) ? ELECTRIC_SPLIT_SPEED_MULTIPLIER : 1;
-      const speed = tank.speed * splitSpeed * (tank.hp < tank.maxHp * .35 ? .78 : 1) * wreckSlow * terrainSlow;
+      const speed = tank.speed * splitSpeed * (tank.hp < tank.maxHp * .35 ? .78 : 1) * wreckSlow * terrainSlow * (tank.shockTime > 0 ? .4 : 1);
       tank.vx = x * speed;
       tank.vy = y * speed;
       if (Math.hypot(x, y) > .05) {
@@ -11274,7 +11357,9 @@
       const forwardDistance = dx * Math.cos(splitter.bodyAngle) + dy * Math.sin(splitter.bodyAngle);
       const sideDistance = dx * -Math.sin(splitter.bodyAngle) + dy * Math.cos(splitter.bodyAngle);
       const scale = splitter.visualScale || 1;
-      return Math.abs(forwardDistance) <= other.r + 34 * scale && Math.abs(sideDistance) <= 35 * scale;
+      // A large boss can touch the leading tread corners before its center reaches the capture zone.
+      const approach = isBossRole(other.aiRole) ? tankCollisionReach(other) : other.r + 34 * scale;
+      return Math.abs(forwardDistance) <= approach && Math.abs(sideDistance) <= 35 * scale;
     }
 
     function barricadeCenter(wall) {
@@ -11318,7 +11403,8 @@
     }
 
     function tankHitbox(tank) {
-      const size = Math.max(34, (tank.baseRadius || tank.r) * 1.55) * (tank.shrinkTime > 0 ? .5 : 1);
+      const size = tank.capturedById && isBossRole(tank.aiRole) ? tank.r * 1.55
+        : Math.max(34, (tank.baseRadius || tank.r) * 1.55) * (tank.shrinkTime > 0 ? .5 : 1);
       return { x: tank.x - size / 2, y: tank.y - size / 2, w: size, h: size };
     }
 
@@ -11628,11 +11714,11 @@
       return [{ x: tank.x + Math.cos(angle) * distance, y: tank.y + Math.sin(angle) * distance }];
     }
 
-    // Both the sprite and the muzzle positions use these world-fixed barrel offsets.
+    // Both the sprite and the muzzle positions use the same barrel angles.
     function sandBarrels(tank, visit) {
       const paired = tank.aiRole === "boss40";
       for (let i = 0; i < 8; i += paired ? 2 : 1) {
-        const angle = i * Math.PI / 4;
+        const angle = i * Math.PI / 4 + (paired ? tank.turretAngle : 0);
         if (paired) visit(angle, -6);
         visit(angle, paired ? 6 : 0);
       }
@@ -11646,9 +11732,9 @@
         projectileStoreFor(tank).push({
           type: "shell", bossShell: true, owner: tank.id, team: tank.team, angle, x, y,
           vx: ax * tank.bulletSpeed, vy: ay * tank.bulletSpeed, life: 10, r: tank.shellRadius,
-          damage: tank.bulletDamage, visualScale: 1.7, color: "#ffb347"
+          damage: tank.bulletDamage, visualScale: tank.shrinkTime > 0 ? .85 : 1.7
         });
-        burst(x, y, "#ffcf78", 4, 140);
+        burst(x, y, "#fff7df", 4, 140);
       });
       playCannonFireSound();
     }
@@ -11828,6 +11914,18 @@
       return target && laserPathClear(tank, target.x, target.y) ? target : null;
     }
 
+    const rocketColors = ["#ff9f1c", "#ad56ff", "#ff3247", "#119bff"];
+
+    function rocketFlight(tank, baseSpeed, baseLife, target) {
+      const rocketTier = tank.rocketTier || 0;
+      const speed = baseSpeed + rocketTier * 55;
+      const distance = target ? Math.hypot(target.x - tank.x, target.y - tank.y) : 0;
+      // Budget flight time for a moving target, without keeping missed shots alive forever.
+      const life = target ? Math.max(baseLife, distance / Math.max(speed * .4, speed - (target.speed || 0)) + 1) : baseLife;
+      return { speed, shot: { rocketTier, life, tracking: !!tank.trackingRockets, homing: !!target,
+        targetId: target?.id ?? null, launchDistance: target ? Math.max(120, distance) : 760 } };
+    }
+
     function fireRocket(tank, ax, ay) {
       if (!roomAllowsFire()) return;
       tank.rocketReload = tank.rocketReloadTime;
@@ -11840,18 +11938,19 @@
         const base = electricTrackWeaponMuzzles(tank, 39)[0];
         muzzles.splice(0, muzzles.length, ...[-1, 1].map((side) => ({ x: base.x - ay * side * 13, y: base.y + ax * side * 13 })));
       }
+      const target = tank.trackingRockets ? rocketPodTargets(tank, input[tank.playerIndex]?.targetMode)[0] : null;
+      const { speed, shot } = rocketFlight(tank, tank.rocketSpeed || 430, 2.35, target);
       for (const muzzle of muzzles) {
         projectileStoreFor(tank).push({
+          ...shot,
           x: muzzle.x,
           y: muzzle.y,
-          vx: ax * (tank.rocketSpeed || 430),
-          vy: ay * (tank.rocketSpeed || 430),
+          vx: ax * speed,
+          vy: ay * speed,
           r: tank.shrinkTime > 0 ? 5 : 10,
           visualScale: tank.shrinkTime > 0 ? .5 : 1,
           type: "rocket",
           angle: tank.turretAngle,
-          life: 2.35,
-          tracking: !!tank.trackingRockets,
           team: tank.team,
           owner: tank.id,
           highShot: !!currentRaisedTerrainId(tank.x, tank.y),
@@ -11859,7 +11958,7 @@
           proximityRadius: tank.rocketProximity || 10,
           damage: tank.rocketDamage || 95
         });
-        burst(muzzle.x + ax * 3, muzzle.y + ay * 3, "#ff9f1c", 9, 160);
+        burst(muzzle.x + ax * 3, muzzle.y + ay * 3, rocketColors[shot.rocketTier], 9, 160);
       }
     }
 
@@ -11875,7 +11974,7 @@
       tank.launcherTargets = targets.length
         ? Array.from({ length: 6 }, (_, index) => targets[index % targets.length].id)
         : [];
-      burst(tank.x, tank.y, "#8d41c7", 10, 150);
+      burst(tank.x, tank.y, rocketColors[tank.rocketTier], 10, 150);
       return true;
     }
 
@@ -11886,12 +11985,15 @@
       updateRocketLauncherButtons();
     }
 
+    function rocketEnemy(source, other) {
+      return other.alive && !other.parked && !other.buried && !sameTeam(other.team, source.team) &&
+        (!other.optionalSecret || game.sideRoom?.revealed) && !source.floatPassedTankIds?.includes(other.id);
+    }
+
     function rocketPodTargets(tank, targetMode = "near") {
-      const enemies = game.tanks.filter(other => other.alive && other.id !== tank.id && !sameTeam(other.team, tank.team));
+      const enemies = game.tanks.filter(other => rocketEnemy(tank, other));
       if (game.mode === "playground") enemies.push(...puzzleRocketTargets());
-      const targets = enemies
-        .filter((other) => Math.hypot(other.x - tank.x, other.y - tank.y) < 1120)
-        .sort((a, b) => Math.hypot(a.x - tank.x, a.y - tank.y) - Math.hypot(b.x - tank.x, b.y - tank.y));
+      const targets = enemies.sort((a, b) => Math.hypot(a.x - tank.x, a.y - tank.y) - Math.hypot(b.x - tank.x, b.y - tank.y));
       return targetMode === "far" ? targets.reverse() : targets;
     }
 
@@ -11899,7 +12001,8 @@
       const targetId = tank.trackingRockets && tank.launcherTargets.length
         ? tank.launcherTargets[index % tank.launcherTargets.length]
         : null;
-      const target = targetId && rocketLock(tank, targetId);
+      const target = tank.trackingRockets && (rocketLock(tank, targetId) || rocketPodTargets(tank, input[tank.playerIndex]?.targetMode)[0]);
+      const { speed, shot } = rocketFlight(tank, 470, 4.6, target);
       const spread = (index - 2.5) * .075;
       const baseAngle = target
         ? Math.atan2(target.y - tank.y, target.x - tank.x)
@@ -11909,23 +12012,17 @@
       const ay = Math.sin(angle);
       const muzzle = electricTrackWeaponMuzzles(tank, 42, angle)[0];
       projectileStoreFor(tank).push({
+        ...shot,
         x: muzzle.x,
         y: muzzle.y,
-        vx: ax * 470,
-        vy: ay * 470,
+        vx: ax * speed,
+        vy: ay * speed,
         r: tank.shrinkTime > 0 ? 5.5 : 11,
         visualScale: tank.shrinkTime > 0 ? .5 : 1,
         type: "rocket",
         himarsRocket: true,
-        tracking: !!target,
-        homing: false,
-        targetId: target?.id || null,
-        preferredTargetId: target?.id || null,
         turnRate: 9,
         angle,
-        life: 4.6,
-        launchLife: 4.6,
-        launchDistance: target ? Math.max(120, Math.hypot(target.x - tank.x, target.y - tank.y)) : 760,
         missileArmorHits: 1,
         team: tank.team,
         owner: tank.id,
@@ -11935,7 +12032,7 @@
         proximityRadius: tank.shrinkTime > 0 ? 9 : 18,
         damage: 64
       });
-      burst(muzzle.x + ax * 4, muzzle.y + ay * 4, "#8d41c7", 10, 185);
+      burst(muzzle.x + ax * 4, muzzle.y + ay * 4, rocketColors[shot.rocketTier], 10, 185);
     }
 
     function updateRocketPods(dt, tanks = game.tanks) {
@@ -12045,20 +12142,18 @@
         return;
       }
       const puzzle = !garage && game.mode === "playground" && game.playground;
-      if (bullet.tracking && (bullet.himarsRocket || puzzle)) {
-        let target = bullet.himarsRocket ? nearbyRocketTarget(bullet) : null;
+      if (bullet.tracking) {
+        let target = rocketLock(bullet, bullet.targetId, targets) || nearbyRocketTarget(bullet, targets);
         if (!target && puzzle) {
           target = puzzleRocketTargets().sort((a, b) => Math.hypot(a.x - bullet.x, a.y - bullet.y) - Math.hypot(b.x - bullet.x, b.y - bullet.y))[0];
         }
         bullet.homing = !!target;
-        if (target) bullet.targetId = target.id;
-      }
-      if (bullet.homing && bullet.targetId) {
-        const target = rocketLock(bullet, bullet.targetId);
+        bullet.targetId = target?.id ?? null;
         if (target) {
           const speed = Math.hypot(bullet.vx, bullet.vy) || 470;
           const currentAngle = Math.atan2(bullet.vy, bullet.vx);
-          const wantedAngle = Math.atan2(target.y + (target.vy || 0) * .22 - bullet.y, target.x + (target.vx || 0) * .22 - bullet.x);
+          const lead = Math.min(.4, Math.hypot(target.x - bullet.x, target.y - bullet.y) / speed);
+          const wantedAngle = Math.atan2(target.y + (target.vy || 0) * lead - bullet.y, target.x + (target.vx || 0) * lead - bullet.x);
           const angle = lerpAngle(currentAngle, wantedAngle, clamp((bullet.turnRate || 5) * dt, 0, 1));
           bullet.vx = Math.cos(angle) * speed;
           bullet.vy = Math.sin(angle) * speed;
@@ -12286,7 +12381,7 @@
               continue;
             }
             bullet.life = 0;
-            explodeRocket(bullet, targets);
+            explodeRocket(bullet, targets, tank);
           } else {
             const damage = specialShellDamageAgainst(tank, bullet);
             const oldHp = tank.hp;
@@ -12330,29 +12425,27 @@
       }
     }
 
-    function rocketLock(source, id) {
-      const enemy = game.tanks.find(tank => tank.id === id && tank.alive && !sameTeam(tank.team, source.team));
+    function rocketLock(source, id, targets = game.tanks) {
+      if (id == null) return null;
+      const enemy = targets.find(tank => tank.id === id && rocketEnemy(source, tank));
       return enemy || (game.mode === "playground" && puzzleRocketTargets().find(relay => relay.id === id));
     }
 
-    function nearbyRocketTarget(rocket) {
+    function nearbyRocketTarget(rocket, targets) {
       const speed = Math.hypot(rocket.vx, rocket.vy) || 1;
       const forwardX = rocket.vx / speed;
       const forwardY = rocket.vy / speed;
       const canLock = (tank) => {
-        if (!tank || !tank.alive || sameTeam(tank.team, rocket.team)) return false;
+        if (!rocketEnemy(rocket, tank)) return false;
         const dx = tank.x - rocket.x;
         const dy = tank.y - rocket.y;
         const distance = Math.hypot(dx, dy) || 1;
-        // Rockets only begin tracking things that are nearby and ahead of their flight path.
-        return distance <= 470 && (dx * forwardX + dy * forwardY) / distance > .12;
+        return (dx * forwardX + dy * forwardY) / distance > .12;
       };
-      const preferred = game.tanks.find((tank) => tank.id === rocket.preferredTargetId);
-      if (canLock(preferred)) return preferred;
       const claimed = new Set(game.bullets
         .filter((other) => other !== rocket && other.himarsRocket && other.owner === rocket.owner && other.life > 0 && other.targetId)
         .map((other) => other.targetId));
-      const candidates = game.tanks
+      const candidates = targets
         .filter(canLock)
         .sort((a, b) => Math.hypot(a.x - rocket.x, a.y - rocket.y) - Math.hypot(b.x - rocket.x, b.y - rocket.y));
       return candidates.find((tank) => !claimed.has(tank.id)) || candidates[0] || null;
@@ -12658,11 +12751,11 @@
       }
     }
 
-    function explodeRocket(rocket, tanks = game.tanks) {
+    function explodeRocket(rocket, tanks = game.tanks, directHit = null) {
       if (rocket.exploded) return;
       rocket.exploded = true;
       const radius = 112;
-      burst(rocket.x, rocket.y, "#ff9f1c", 26, 330);
+      burst(rocket.x, rocket.y, rocketColors[rocket.rocketTier || 0], 26, 330);
       burst(rocket.x, rocket.y, "#fff7df", 16, 240);
       game.shake = Math.max(game.shake, 12);
       for (const tank of tanks) {
@@ -12671,7 +12764,12 @@
         const distance = Math.hypot(tank.x - rocket.x, tank.y - rocket.y);
         if (circleTouchesTank(rocket.x, rocket.y, radius, tank)) {
           const falloff = clamp(1 - distance / (radius + tank.r), .25, 1);
-          damageTank(tank, rocket.damage * falloff, "rocket");
+          if (!damageTank(tank, rocket.damage * falloff, "rocket")) continue;
+          if (directHit && rocket.rocketTier === 3 && tank !== directHit) {
+            tank.shockTime = .75;
+            game.particles.push({ arc: true, x: directHit.x, y: directHit.y, endX: tank.x, endY: tank.y,
+              vx: 0, vy: 0, life: .28 });
+          }
           burst(tank.x, tank.y, tank.color, 10, 190);
         }
       }
@@ -16254,7 +16352,7 @@
           ctx.scale(visualScale, visualScale);
           ctx.fillStyle = "rgba(20,33,61,.22)";
           ctx.beginPath();
-          const radius = radialBoss(tank) || tank.aiRole === "sandGuard" ? tank.r / visualScale : (tank.baseRadius || tank.r);
+          const radius = isBossRole(tank.aiRole) || tank.aiRole === "sandGuard" ? tank.r / visualScale : (tank.baseRadius || tank.r);
           ctx.arc(0, radius * .4, radius * .92, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
@@ -16640,7 +16738,7 @@
             ctx.beginPath();
             ctx.arc(2 + column * 19, -10 + row * 10, 4, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = "#8d41c7";
+            ctx.fillStyle = rocketColors[tank.rocketTier || 0];
             ctx.beginPath();
             ctx.arc(2 + column * 19, -10 + row * 10, 2, 0, Math.PI * 2);
             ctx.fill();
@@ -16674,7 +16772,7 @@
         ctx.fillStyle = "#26364f";
         roundRect(4, 10, 36, 10, 4);
         ctx.fill();
-        ctx.fillStyle = tank.rocketReload <= 0 ? "#ff9f1c" : "#8093a8";
+        ctx.fillStyle = tank.rocketReload <= 0 ? rocketColors[tank.rocketTier || 0] : "#8093a8";
         roundRect(31, 11, 10, 8, 3);
         ctx.fill();
       }
@@ -17490,23 +17588,7 @@
       }
       ctx.rotate(bullet.angle);
       ctx.scale(bullet.visualScale || 1, bullet.visualScale || 1);
-      if (bullet.bossShell) {
-        ctx.fillStyle = "#ff842580";
-        ctx.beginPath();
-        ctx.moveTo(-27, 0);
-        ctx.lineTo(-6, -6);
-        ctx.lineTo(-6, 6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = "#492623";
-        roundRect(-12, -8, 25, 16, 7);
-        ctx.fill();
-        ctx.fillStyle = "#ff7c24";
-        roundRect(-9, -5, 19, 10, 5);
-        ctx.fill();
-        ctx.fillStyle = "#fff8d5";
-        ctx.fillRect(1, -3, 6, 6);
-      } else if (bullet.taser) {
+      if (bullet.taser) {
         ctx.beginPath();
         ctx.moveTo(-19, -2);
         ctx.lineTo(-9, 3);
@@ -17521,7 +17603,7 @@
         ctx.lineWidth = 3;
         ctx.stroke();
       } else if (bullet.type === "rocket") {
-        ctx.fillStyle = bullet.himarsRocket ? "#8d41c7" : "#ef476f";
+        ctx.fillStyle = rocketColors[bullet.rocketTier || 0];
         roundRect(-10, -5, 24, 10, 5);
         ctx.fill();
         ctx.fillStyle = "#fff7df";
@@ -17531,7 +17613,7 @@
         ctx.lineTo(6, 7);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = "#ff9f1c";
+        ctx.fillStyle = rocketColors[bullet.rocketTier || 0];
         ctx.beginPath();
         ctx.moveTo(-11, 0);
         ctx.lineTo(-21, -6);
@@ -17634,6 +17716,30 @@
 
     function drawParticles() {
       for (const p of game.particles) {
+        if (p.arc) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, p.life * 7);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(Math.atan2(p.endY - p.y, p.endX - p.x));
+          const length = Math.hypot(p.endX - p.x, p.endY - p.y);
+          const segments = Math.max(4, Math.round(length / 12));
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          for (let i = 1; i < segments; i++) {
+            const offset = Math.sin(i * 2.5 + Math.floor(p.life * 25) * 1.7) * 8;
+            ctx.lineTo(length * i / segments, offset);
+          }
+          ctx.lineTo(length, 0);
+          ctx.lineJoin = "round";
+          ctx.lineWidth = 7;
+          ctx.strokeStyle = "#1069ff";
+          ctx.stroke();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = "#b5faff";
+          ctx.stroke();
+          ctx.restore();
+          continue;
+        }
         ctx.globalAlpha = clamp(p.life * 2.6, 0, p.maxAlpha || 1);
         ctx.fillStyle = p.color;
         ctx.beginPath();
