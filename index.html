@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.19">
+  <meta name="tank-clash-build" content="2026.12.17.20">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.19</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.20</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -9839,9 +9839,7 @@
       if (tank.aiRole === "sandGuard") {
         tank.shieldDown = Math.max(0, (tank.shieldDown || 0) - dt);
         tank.emitterTravel = clamp((tank.emitterTravel ?? 1) + (tank.shieldDown ? -1 : 1) * dt * 6, 0, 1);
-        tank.shieldRipple = Math.max(0, (tank.shieldRipple || 0) - dt);
-        tank.shieldDelay = Math.max(0, (tank.shieldDelay || 0) - dt);
-        if (!tank.shieldDelay) tank.shieldHeat = Math.max(0, (tank.shieldHeat || 0) - dt * 1.5);
+        if (tank.shieldHeat > 0) coolGuardField(tank, dt);
       }
       if (tank.secondVolley > 0 && (tank.secondVolley -= dt) <= 0 && roomAllowsFire()) {
         fireRadialVolley(tank);
@@ -12130,8 +12128,44 @@
       hitShotTargets(bullet, targets, previousX, previousY);
     }
 
-    const guardField = { front: 44, flatHalf: 24, corner: 16 };
-    const shieldColors = ["#148dff", "#17d881", "#ffca28", "#ff3b37"];
+    const guardField = { front: 44, flatHalf: 24, corner: 16, tipY: 11 };
+    const shieldCapacity = 12;
+    const shieldBlue = "#148dff";
+    // Sample equal distances along the face and curved ends, in turret coordinates.
+    const shieldBands = Array.from({ length: 41 }, (_, i) => {
+      const { flatHalf, corner } = guardField;
+      const surface = (i / 20 - 1) * (flatHalf + corner * Math.PI / 2);
+      const arc = Math.max(0, Math.abs(surface) - flatHalf) / corner;
+      const y = arc ? Math.sign(surface) * (flatHalf + corner * Math.sin(arc)) : surface;
+      return { surface, offset: .5 + y / (2 * (flatHalf + corner)) };
+    });
+
+    function guardJointHeat(tank, side) {
+      if (!tank.shieldHeat) return 0;
+      const step = shieldBands[1].surface - shieldBands[0].surface;
+      const position = (side * guardField.tipY - shieldBands[0].surface) / step;
+      const i = Math.floor(position);
+      return tank.shieldGlow[i] + (tank.shieldGlow[i + 1] - tank.shieldGlow[i]) * (position - i);
+    }
+
+    function coolGuardField(tank, dt) {
+      const coolingTime = Math.max(0, dt - tank.shieldDelay);
+      tank.shieldDelay = Math.max(0, tank.shieldDelay - dt);
+      const before = tank.shieldHeat;
+      tank.shieldHeat = Math.max(0, before - coolingTime * (.55 + before * .32));
+      const remaining = tank.shieldHeat / before;
+      const spread = 1 - Math.exp(-dt * 6);
+      for (let i = 0; i < shieldBands.length; i++) {
+        const current = tank.shieldGlow[i];
+        tank.shieldGlow[i] = (current + (tank.shieldLoad[i] - current) * spread) * remaining;
+        tank.shieldLoad[i] *= remaining;
+      }
+      // Heat reaches the silver tips slightly after it reaches each beam's own joint.
+      const lag = Math.exp(-dt * 4);
+      for (let i = 0; i < 2; i++) {
+        tank.shieldFeed[i] = tank.shieldFeed[i] * lag * remaining + guardJointHeat(tank, i * 2 - 1) * (1 - lag);
+      }
+    }
 
     // In turret coordinates the shield is a flat face with two quarter-circle returns.
     function guardIntercept(tank, sx, sy, ex, ey, padding = 0) {
@@ -12157,7 +12191,7 @@
         const t = Math.max(0, (-b - Math.sqrt(disc)) / a);
         const nx = fx + dx * t, ny = fy + dy * t;
         if (t <= 1 && nx >= 0 && ny * sign >= 0) {
-          const k = corner / Math.hypot(nx, ny);
+          const k = corner / (Math.hypot(nx, ny) || 1);
           return hit(t, base + nx * k, sign * flatHalf + ny * k);
         }
       }
@@ -12166,19 +12200,33 @@
 
     function absorbShieldHit(hit, heat) {
       const tank = hit.guard;
+      if (tank.shieldDown > 0) return;
       tank.shieldHeat = (tank.shieldHeat || 0) + heat;
       tank.shieldDelay = 1.2;
-      if (!tank.shieldRipple || tank.shieldRipple < .24 || heat >= 1) {
-        tank.shieldRipple = .38;
-        tank.rippleX = hit.fieldX;
-        tank.rippleY = hit.fieldY;
-        burst(hit.x, hit.y, "#a2eaff", 4, 86);
-      }
-      if (tank.shieldHeat >= 4) {
+      if (tank.shieldHeat >= shieldCapacity - 1e-8) {
         tank.shieldHeat = 0;
+        tank.shieldLoad?.fill(0);
+        tank.shieldGlow?.fill(0);
+        tank.shieldFeed?.fill(0);
         tank.shieldDown = 1;
         burst(hit.x, hit.y, "#ff6249", 12, 135);
         playFrequencySweep(430, 82, .2, .065);
+        return;
+      }
+
+      const { front, flatHalf, corner } = guardField;
+      const surface = Math.abs(hit.fieldY) <= flatHalf ? hit.fieldY : Math.sign(hit.fieldY) *
+        (flatHalf + corner * Math.atan2(Math.abs(hit.fieldY) - flatHalf, hit.fieldX - (front - corner)));
+      tank.shieldLoad ??= new Float32Array(shieldBands.length);
+      tank.shieldGlow ??= new Float32Array(shieldBands.length);
+      tank.shieldFeed ??= new Float32Array(2);
+      // The contact point flashes immediately. Broader shoulders follow as hits accumulate.
+      const width = 6 + tank.shieldHeat * 1.55;
+      for (let i = 0; i < shieldBands.length; i++) {
+        const distance = Math.abs(shieldBands[i].surface - surface);
+        const falloff = Math.max(0, distance - 2.5) / width;
+        tank.shieldLoad[i] += heat * Math.exp(-falloff * falloff);
+        if (distance <= 2.5) tank.shieldGlow[i] = tank.shieldLoad[i];
       }
     }
 
@@ -12191,7 +12239,7 @@
         if (tank.aiRole === "sandGuard") {
           const hit = guardIntercept(tank, previousX, previousY, bullet.x, bullet.y, hitRadius);
           if (hit) {
-            absorbShieldHit(hit, bullet.type === "rocket" ? 2 : 1);
+            absorbShieldHit(hit, 1);
             bullet.life = 0;
             return;
           }
@@ -16350,56 +16398,70 @@
       }
     }
 
-    function drawGuardField(tank, color) {
+    function guardHeatColor(heat) {
+      if (heat < .01) return shieldBlue;
+      if (heat <= 1) return `rgb(20,${141 + 85 * heat},${255 - 137 * heat})`;
+      if (heat <= 2) return `rgb(${20 + 235 * (heat - 1)},226,${118 - 78 * (heat - 1)})`;
+      return `rgb(255,${226 - 25 * Math.min(7, heat - 2)},40)`;
+    }
+
+    function drawGuardField(tank) {
       const { front, flatHalf, corner } = guardField;
       const base = front - corner;
+      let field = shieldBlue;
+      if (tank.shieldHeat > 0) {
+        const extent = flatHalf + corner;
+        field = ctx.createLinearGradient(0, -extent, 0, extent);
+        for (let i = 0; i < shieldBands.length; i++) {
+          field.addColorStop(shieldBands[i].offset, guardHeatColor(tank.shieldGlow[i]));
+        }
+      }
+      ctx.save();
       ctx.beginPath();
       ctx.arc(base, -flatHalf, corner, -Math.PI / 2, 0);
       ctx.arc(base, flatHalf, corner, 0, Math.PI / 2);
-      const glass = ctx.createLinearGradient(base, 0, front, 0);
-      glass.addColorStop(0, color + "08");
-      glass.addColorStop(.8, color + "58");
-      glass.addColorStop(1, color + "b0");
-      ctx.fillStyle = glass;
-      ctx.fill();
-      ctx.strokeStyle = color;
+      ctx.strokeStyle = field;
+      if (tank.shieldHeat > 0) {
+        // Fade the colored edge into the glass without tinting the hull behind it.
+        ctx.save();
+        ctx.clip();
+        ctx.globalAlpha = .085;
+        for (let width = 32; width >= 6; width -= 5) {
+          ctx.lineWidth = width;
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        const glass = ctx.createLinearGradient(base, 0, front, 0);
+        glass.addColorStop(0, shieldBlue + "08");
+        glass.addColorStop(.8, shieldBlue + "58");
+        glass.addColorStop(1, shieldBlue + "b0");
+        ctx.fillStyle = glass;
+        ctx.fill();
+      }
       ctx.lineWidth = 4.5;
-      ctx.shadowColor = color;
+      ctx.shadowColor = shieldBlue;
       ctx.shadowBlur = 7;
       ctx.stroke();
       ctx.shadowBlur = 0;
       ctx.lineWidth = 1.4;
       ctx.strokeStyle = "#edffff";
       ctx.stroke();
-      if (tank.shieldRipple > 0) {
-        const progress = 1 - tank.shieldRipple / .38;
-        ctx.save();
-        for (const delay of [0, .24]) {
-          if (progress <= delay) continue;
-          ctx.globalAlpha = 1 - progress + delay;
-          ctx.beginPath();
-          ctx.arc(tank.rippleX, tank.rippleY, 2 + (progress - delay) * 24, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
+      ctx.restore();
     }
 
     function drawSandGuard(tank) {
       const active = !(tank.shieldDown > 0);
-      const color = active ? shieldColors[Math.floor(tank.shieldHeat || 0)] : "#53667b";
       ctx.lineCap = "round";
       const steel = "#15283d";
       const slide = tank.emitterTravel ?? 1;
-      if (active) drawGuardField(tank, color);
       ctx.fillStyle = steel;
       roundRect(4, -5.5, 18, 11, 3);
       ctx.fill();
       ctx.fillStyle = active ? "#89ecff" : "#467fa8";
       roundRect(12, -3, 8, 6, 2);
       ctx.fill();
-      // Only the light extends beyond the front edge of the hull.
-      const tipX = 20 + 4 * slide, tipY = 11;
+      const tipX = 20 + 4 * slide, { tipY, front } = guardField;
       for (const side of [-1, 1]) {
         ctx.save();
         ctx.scale(1, side);
@@ -16413,28 +16475,34 @@
         chrome.addColorStop(.8, "#71767b");
         chrome.addColorStop(1, "#b5b9bd");
         ctx.fillStyle = chrome;
-        roundRect(7, tipY - 2.5, tipX - 12, 5, 1.5);
+        roundRect(7, tipY - 2.5, tipX - 13, 5, 1.5);
         ctx.fill();
-        roundRect(tipX - 4, tipY - 2.5, 4, 5, 1);
+        roundRect(tipX - 5, tipY - 3.1, 5, 6.2, 1);
         ctx.fill();
         if (active) {
-          const width = guardField.front - tipX;
-          const beam = ctx.createLinearGradient(0, tipY - 4, 0, tipY + 4);
-          beam.addColorStop(0, color + "00");
-          beam.addColorStop(.32, color);
-          beam.addColorStop(.5, "#ffffff");
-          beam.addColorStop(.68, color);
-          beam.addColorStop(1, color + "00");
+          // Start on top of the metal, then tuck the far end under the shield rim.
+          const source = tipX - 3.5;
+          const heat = guardJointHeat(tank, side);
+          const emitter = tank.shieldFeed?.[side === 1 ? 1 : 0] || 0;
+          const beam = ctx.createLinearGradient(source, 0, front, 0);
+          beam.addColorStop(0, guardHeatColor(emitter));
+          beam.addColorStop(.5, guardHeatColor((heat + emitter) / 2));
+          beam.addColorStop(1, guardHeatColor(heat));
           ctx.fillStyle = beam;
-          ctx.fillRect(tipX, tipY - 4, width, 8);
+          ctx.shadowColor = guardHeatColor(heat);
+          ctx.shadowBlur = 5;
+          roundRect(source, tipY - 1.9, front - source, 3.8, 1.5);
+          ctx.fill();
+          ctx.shadowBlur = 0;
           ctx.fillStyle = "#efffff";
-          ctx.fillRect(tipX, tipY - .55, width, 1.1);
+          ctx.fillRect(source + 1, tipY - .55, front - source - 1, 1.1);
           ctx.beginPath();
-          ctx.arc(guardField.front, tipY, 1.6, 0, Math.PI * 2);
+          ctx.arc(front, tipY, 1.6, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
       }
+      if (active) drawGuardField(tank);
       const dome = ctx.createRadialGradient(-5, -6, 1, 0, 0, 14);
       dome.addColorStop(0, shade(tank.topColor, .29));
       dome.addColorStop(.55, tank.topColor);
