@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.24">
+  <meta name="tank-clash-build" content="2026.12.17.25">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.24</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.25</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -7932,7 +7932,7 @@
       speedUpgradeText.textContent = `Level ${game.upgrades.speed}/5 - Tank speed +${game.upgrades.speed * 20}.`;
       const tier = game.upgrades.bulletSpeed;
       const rockets = ["Orange", "Purple", "Red", "Electric blue"][tier];
-      bulletSpeedUpgradeText.textContent = `Level ${tier}/3 - Shell and side rocket speed +${tier * 55}. ${rockets} side rockets.` +
+      bulletSpeedUpgradeText.textContent = `Level ${tier}/3 - Shell and rocket speed +${tier * 55}. ${rockets} side rockets and HIMARS missiles.` +
         (tier === 3 ? " Electric splash slows nearby tanks for 0.75s." : "");
       airstrikeUpgradeText.textContent = game.upgrades.airstrike ? "Equipped - One huge missile strike per battle." : "Locked - Once per battle map missile.";
       bombDropperUpgradeText.textContent = game.upgrades.bombDropper ? "Equipped - Drop a rear bomb during battle." : "Locked - Drop bombs behind your tank.";
@@ -11915,11 +11915,12 @@
     }
 
     const rocketColors = ["#ff9f1c", "#ad56ff", "#ff3247", "#119bff"];
+    const shockDuration = .75;
 
-    function rocketFlight(tank, speed, baseLife, target) {
+    function missileFlight(tank, speed, target) {
       const distance = target ? Math.hypot(target.x - tank.x, target.y - tank.y) : 0;
       // Budget flight time for a moving target, without keeping missed shots alive forever.
-      const life = target ? Math.max(baseLife, distance / Math.max(speed * .4, speed - (target.speed || 0)) + 1) : baseLife;
+      const life = target ? Math.max(4.6, distance / Math.max(speed * .4, speed - (target.speed || 0)) + 1) : 4.6;
       return { life, tracking: !!tank.trackingRockets, homing: !!target,
         targetId: target?.id ?? null, launchDistance: target ? Math.max(120, distance) : 760 };
     }
@@ -11936,13 +11937,12 @@
         const base = electricTrackWeaponMuzzles(tank, 39)[0];
         muzzles.splice(0, muzzles.length, ...[-1, 1].map((side) => ({ x: base.x - ay * side * 13, y: base.y + ax * side * 13 })));
       }
-      const target = tank.trackingRockets ? rocketPodTargets(tank, input[tank.playerIndex]?.targetMode)[0] : null;
       const rocketTier = tank.rocketTier || 0;
       const speed = (tank.rocketSpeed || 430) + rocketTier * 55;
-      const shot = rocketFlight(tank, speed, 2.35, target);
       for (const muzzle of muzzles) {
         projectileStoreFor(tank).push({
-          ...shot,
+          life: 2.35,
+          tracking: false,
           rocketTier,
           x: muzzle.x,
           y: muzzle.y,
@@ -11975,7 +11975,7 @@
       tank.launcherTargets = targets.length
         ? Array.from({ length: 6 }, (_, index) => targets[index % targets.length].id)
         : [];
-      burst(tank.x, tank.y, "#8d41c7", 10, 150);
+      burst(tank.x, tank.y, rocketColors[tank.rocketTier || 0], 10, 150);
       return true;
     }
 
@@ -12003,7 +12003,8 @@
         ? tank.launcherTargets[index % tank.launcherTargets.length]
         : null;
       const target = tank.trackingRockets && (rocketLock(tank, targetId) || rocketPodTargets(tank, input[tank.playerIndex]?.targetMode)[0]);
-      const speed = 470;
+      const rocketTier = tank.rocketTier || 0;
+      const speed = 470 + rocketTier * 55;
       const spread = (index - 2.5) * .075;
       const baseAngle = target
         ? Math.atan2(target.y - tank.y, target.x - tank.x)
@@ -12013,7 +12014,8 @@
       const ay = Math.sin(angle);
       const muzzle = electricTrackWeaponMuzzles(tank, 42, angle)[0];
       projectileStoreFor(tank).push({
-        ...rocketFlight(tank, speed, 4.6, target),
+        ...missileFlight(tank, speed, target),
+        rocketTier,
         x: muzzle.x,
         y: muzzle.y,
         vx: ax * speed,
@@ -12033,7 +12035,7 @@
         proximityRadius: tank.shrinkTime > 0 ? 9 : 18,
         damage: 64
       });
-      burst(muzzle.x + ax * 4, muzzle.y + ay * 4, "#8d41c7", 10, 185);
+      burst(muzzle.x + ax * 4, muzzle.y + ay * 4, rocketColors[rocketTier], 10, 185);
     }
 
     function updateRocketPods(dt, tanks = game.tanks) {
@@ -12143,7 +12145,7 @@
         return;
       }
       const puzzle = !garage && game.mode === "playground" && game.playground;
-      if (bullet.tracking) {
+      if (bullet.himarsRocket && bullet.tracking) {
         let target = rocketLock(bullet, bullet.targetId, targets) || nearbyRocketTarget(bullet, targets);
         if (!target && puzzle) {
           target = puzzleRocketTargets().sort((a, b) => Math.hypot(a.x - bullet.x, a.y - bullet.y) - Math.hypot(b.x - bullet.x, b.y - bullet.y))[0];
@@ -12756,6 +12758,8 @@
       if (rocket.exploded) return;
       rocket.exploded = true;
       const radius = 112;
+      const discharge = directHit && rocket.rocketTier === 3;
+      const shocked = discharge ? [] : null;
       burst(rocket.x, rocket.y, rocketColors[rocket.rocketTier || 0], 26, 330);
       burst(rocket.x, rocket.y, "#fff7df", 16, 240);
       game.shake = Math.max(game.shake, 12);
@@ -12766,14 +12770,14 @@
         if (circleTouchesTank(rocket.x, rocket.y, radius, tank)) {
           const falloff = clamp(1 - distance / (radius + tank.r), .25, 1);
           if (!damageTank(tank, rocket.damage * falloff, "rocket")) continue;
-          if (directHit && rocket.rocketTier === 3 && tank !== directHit) {
-            tank.shockTime = .75;
-            game.particles.push({ arc: true, x: directHit.x, y: directHit.y, endX: tank.x, endY: tank.y,
-              vx: 0, vy: 0, life: .28 });
+          if (discharge && tank !== directHit) {
+            tank.shockTime = shockDuration;
+            shocked.push(tank);
           }
           burst(tank.x, tank.y, tank.color, 10, 190);
         }
       }
+      if (discharge) game.particles.push({ arc: directHit, shocked, life: shockDuration });
     }
 
     function launchAirstrike(tank) {
@@ -13316,6 +13320,7 @@
     function updateParticles(dt) {
       for (const p of game.particles) {
         p.life -= dt;
+        if (p.arc) continue;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.vx *= .94;
@@ -16739,7 +16744,7 @@
             ctx.beginPath();
             ctx.arc(2 + column * 19, -10 + row * 10, 4, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = "#8d41c7";
+            ctx.fillStyle = rocketColors[tank.rocketTier || 0];
             ctx.beginPath();
             ctx.arc(2 + column * 19, -10 + row * 10, 2, 0, Math.PI * 2);
             ctx.fill();
@@ -17055,7 +17060,7 @@
             pctx.beginPath();
             pctx.arc(1 + column * 19, -10 + row * 10, 4, 0, Math.PI * 2);
             pctx.fill();
-            pctx.fillStyle = "#8d41c7";
+            pctx.fillStyle = rocketColors[(slot?.upgrades || game.upgrades).bulletSpeed || 0];
             pctx.beginPath();
             pctx.arc(1 + column * 19, -10 + row * 10, 2, 0, Math.PI * 2);
             pctx.fill();
@@ -17272,7 +17277,7 @@
             pctx.beginPath();
             pctx.arc(49 + column * 38, bodyY + 9 + row * 18, 8, 0, Math.PI * 2);
             pctx.fill();
-            pctx.fillStyle = "#8d41c7";
+            pctx.fillStyle = rocketColors[game.upgrades.bulletSpeed || 0];
             pctx.beginPath();
             pctx.arc(49 + column * 38, bodyY + 9 + row * 18, 4, 0, Math.PI * 2);
             pctx.fill();
@@ -17568,6 +17573,79 @@
       return bullet;
     }
 
+    function drawRocket(bullet) {
+      const tier = bullet.rocketTier || 0, electric = tier === 3;
+      const color = rocketColors[tier], ink = "#14213d";
+      const nose = bullet.himarsRocket ? 10 : 6;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.25;
+      // Exhaust sits behind the nozzle and swept tail fins.
+      ctx.fillStyle = electric ? "#36dfff" : "#ff9522";
+      ctx.beginPath();
+      ctx.moveTo(-11, -3);
+      ctx.lineTo(-22, 0);
+      ctx.lineTo(-11, 3);
+      ctx.fill();
+      ctx.fillStyle = "#fff7df";
+      ctx.beginPath();
+      ctx.moveTo(-11, -1.6);
+      ctx.lineTo(-18, 0);
+      ctx.lineTo(-11, 1.6);
+      ctx.fill();
+      ctx.fillStyle = ink;
+      roundRect(-13, -3.5, 6, 7, 1);
+      ctx.fill();
+      ctx.fillStyle = color;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(-10, side * 2);
+        ctx.lineTo(-12, side * 8);
+        ctx.lineTo(-7, side * 8);
+        ctx.lineTo(0, side * 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(-10, -4.5);
+      ctx.lineTo(nose, -4.5);
+      ctx.quadraticCurveTo(nose + 5, -4, nose + 10, 0);
+      ctx.quadraticCurveTo(nose + 5, 4, nose, 4.5);
+      ctx.lineTo(-10, 4.5);
+      ctx.closePath();
+      ctx.fillStyle = "#fff7df";
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = color;
+      ctx.fillRect(-10, -5, nose + 10, 10);
+      ctx.fillStyle = "rgba(13,32,58,.26)";
+      ctx.fillRect(-10, 2, 32, 3);
+      ctx.fillStyle = "rgba(255,255,255,.46)";
+      ctx.fillRect(-9, -3.5, nose + 8, 1.3);
+      ctx.fillStyle = ink;
+      ctx.fillRect(-9, -5, 1.6, 10);
+      ctx.fillRect(nose - 1, -5, 1.2, 10);
+      ctx.restore();
+      ctx.stroke();
+      if (electric) {
+        ctx.beginPath();
+        ctx.moveTo(-7.4, 1.4);
+        ctx.lineTo(-2.8, -1.4);
+        ctx.lineTo(-3.7, 1.5);
+        ctx.lineTo(nose - 3.5, -1.5);
+        ctx.lineTo(nose - 4.5, .9);
+        ctx.lineTo(nose - 1.2, .1);
+        ctx.strokeStyle = "#035adb";
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.strokeStyle = "#baffff";
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+    }
+
     function drawBullet(bullet) {
       ctx.save();
       ctx.translate(bullet.x, bullet.y);
@@ -17604,24 +17682,7 @@
         ctx.lineWidth = 3;
         ctx.stroke();
       } else if (bullet.type === "rocket") {
-        ctx.fillStyle = bullet.himarsRocket ? "#8d41c7" : rocketColors[bullet.rocketTier || 0];
-        roundRect(-10, -5, 24, 10, 5);
-        ctx.fill();
-        ctx.fillStyle = "#fff7df";
-        ctx.beginPath();
-        ctx.moveTo(16, 0);
-        ctx.lineTo(6, -7);
-        ctx.lineTo(6, 7);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = rocketColors[bullet.rocketTier || 0];
-        ctx.beginPath();
-        ctx.moveTo(-11, 0);
-        ctx.lineTo(-21, -6);
-        ctx.lineTo(-17, 0);
-        ctx.lineTo(-21, 6);
-        ctx.closePath();
-        ctx.fill();
+        drawRocket(bullet);
       } else {
         if (bullet.golden) {
           drawGoldenBullet(ctx);
@@ -17715,32 +17776,47 @@
       drawTankLasers(game.tanks);
     }
 
+    function drawDischarge({ arc, shocked, life }) {
+      ctx.save();
+      ctx.translate(arc.x, arc.y);
+      ctx.globalAlpha = Math.min(1, life * 5);
+      ctx.beginPath();
+      const pulse = Math.floor(life * 16);
+      const bolt = (angle, start, end, phase) => {
+        ctx.save();
+        ctx.rotate(angle);
+        const segments = Math.max(4, Math.round((end - start) / 12));
+        ctx.moveTo(start, 0);
+        for (let i = 1; i < segments; i++) {
+          const offset = Math.sin(i * 2.5 + pulse * 1.7 + phase) * 8;
+          ctx.lineTo(start + (end - start) * i / segments, offset);
+        }
+        ctx.lineTo(end, 0);
+        ctx.restore();
+      };
+      // Even an isolated hit sparks around the hull. Only splash victims get linked.
+      for (let i = 0; i < 6; i++) {
+        const angle = (i + .25) * Math.PI / 3 + .1 * Math.sin(pulse + i);
+        bolt(angle, arc.r * .7, arc.r + 26 + 12 * Math.sin(pulse + i), i);
+      }
+      for (const target of shocked) {
+        const dx = target.x - arc.x, dy = target.y - arc.y;
+        const length = Math.hypot(dx, dy);
+        if (length < 420) bolt(Math.atan2(dy, dx), 0, length, 0);
+      }
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = "#1069ff";
+      ctx.stroke();
+      ctx.lineWidth = 2.7;
+      ctx.strokeStyle = "#b5faff";
+      ctx.stroke();
+      ctx.restore();
+    }
+
     function drawParticles() {
       for (const p of game.particles) {
-        if (p.arc) {
-          ctx.save();
-          ctx.globalAlpha = Math.min(1, p.life * 7);
-          ctx.translate(p.x, p.y);
-          ctx.rotate(Math.atan2(p.endY - p.y, p.endX - p.x));
-          const length = Math.hypot(p.endX - p.x, p.endY - p.y);
-          const segments = Math.max(4, Math.round(length / 12));
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          for (let i = 1; i < segments; i++) {
-            const offset = Math.sin(i * 2.5 + Math.floor(p.life * 25) * 1.7) * 8;
-            ctx.lineTo(length * i / segments, offset);
-          }
-          ctx.lineTo(length, 0);
-          ctx.lineJoin = "round";
-          ctx.lineWidth = 7;
-          ctx.strokeStyle = "#1069ff";
-          ctx.stroke();
-          ctx.lineWidth = 2.5;
-          ctx.strokeStyle = "#b5faff";
-          ctx.stroke();
-          ctx.restore();
-          continue;
-        }
+        if (p.arc) continue;
         ctx.globalAlpha = clamp(p.life * 2.6, 0, p.maxAlpha || 1);
         ctx.fillStyle = p.color;
         ctx.beginPath();
@@ -17748,6 +17824,7 @@
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+      for (const p of game.particles) if (p.arc) drawDischarge(p);
     }
 
     function drawMenuBackdrop() {
