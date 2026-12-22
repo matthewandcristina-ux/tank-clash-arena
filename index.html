@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.18">
+  <meta name="tank-clash-build" content="2026.12.17.19">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.18</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.19</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -16406,13 +16406,15 @@
         ctx.fillStyle = steel;
         roundRect(3, tipY - 4, tipX - 3, 8, 2);
         ctx.fill();
-        ctx.fillStyle = "#365875";
+        const chrome = ctx.createLinearGradient(0, tipY - side * 2.5, 0, tipY + side * 2.5);
+        chrome.addColorStop(0, "#868b90");
+        chrome.addColorStop(.25, "#ffffff");
+        chrome.addColorStop(.48, "#d3d6d9");
+        chrome.addColorStop(.8, "#71767b");
+        chrome.addColorStop(1, "#b5b9bd");
+        ctx.fillStyle = chrome;
         roundRect(7, tipY - 2.5, tipX - 12, 5, 1.5);
         ctx.fill();
-        ctx.fillStyle = active ? "#81ecff" : "#58778c";
-        roundRect(9, tipY - 1.5, tipX - 15, 3, 1);
-        ctx.fill();
-        ctx.fillStyle = active ? color : "#365875";
         roundRect(tipX - 4, tipY - 2.5, 4, 5, 1);
         ctx.fill();
         if (active) {
@@ -16424,9 +16426,9 @@
           beam.addColorStop(.68, color);
           beam.addColorStop(1, color + "00");
           ctx.fillStyle = beam;
-          ctx.fillRect(tipX - 1, tipY - 4, width + 1, 8);
+          ctx.fillRect(tipX, tipY - 4, width, 8);
           ctx.fillStyle = "#efffff";
-          ctx.fillRect(tipX - 2, tipY - .55, width + 2, 1.1);
+          ctx.fillRect(tipX, tipY - .55, width, 1.1);
           ctx.beginPath();
           ctx.arc(guardField.front, tipY, 1.6, 0, Math.PI * 2);
           ctx.fill();
