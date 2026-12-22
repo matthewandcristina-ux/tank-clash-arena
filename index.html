@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.7">
+  <meta name="tank-clash-build" content="2026.12.17.8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1703,7 +1703,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.7</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.8</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -2346,6 +2346,8 @@
     addEventListener("keyup", (e) => keys.delete(e.code));
     addEventListener("pointerdown", unlockAudio);
     addEventListener("keydown", unlockAudio);
+    addEventListener("pagehide", saveAccounts);
+    addEventListener("visibilitychange", () => { if (document.hidden) saveAccounts(); });
     addEventListener("beforeunload", () => {
       saveAccounts();
       saveSelectedAccountIds();
@@ -2664,7 +2666,6 @@
       game.garage.selectedPad = index;
       game.garage.tappedPad = tapped ? index : null;
       const slot = account.tankSlots[index];
-      if (linkedSlots.has(slot)) releaseBlueUnit(linkedSlots.get(slot));
       settleTankSlot(account, slot);
       // A pad only selects a tank. The Use Tank button is what swaps the driver.
       renderGarage();
@@ -3424,7 +3425,7 @@
       Object.assign(tank, { roaming: true, forceField: false, x: BLUE_ROOM_SIZE.w / 2, y: BLUE_ROOM_SIZE.h / 2 });
       const pilot = {
         tank, kind: "blueRoom", mode: "blueRoom", level: 1, next: null, visit: 0, decide: 2,
-        lastDoor: null, lastRoom: null, trail: 0, wasLocked: blueDoorLocked(),
+        lastDoor: null, lastRoom: null, trail: 0, wasLocked: memory.confinedUntil > Date.now(),
         units: [], fading: [], link: null, linkCooldown: 0,
         startKills: 0, session: { phase: "active", speedSettingUnlocked: true, speedDecisionTimer: 0,
           speedSetting: memory.speedSetting, brain: { skill: 5, tactics: memory.tactics },
@@ -3450,13 +3451,19 @@
       return garageAccount().blueRoomAI.confinedUntil > Date.now();
     }
 
+    function hasSpareTank(tank) {
+      const slots = game.accounts[tank.accountId]?.tankSlots;
+      return slots && tankSlotAvailable(slots[tank.tankSlotIndex]) &&
+        slots.some((slot, i) => i !== tank.tankSlotIndex && tankSlotAvailable(slot));
+    }
+
     function canLinkTank(leader, other) {
       if (!other?.alive || other.roaming || other.capturedById || other.carriedTank || other.parked ||
           other.buried || other.forceField || other.optionalSecret || other.speed <= 0 ||
           other.aiRole === "siegeArtillery" || other.aiRole === "buriedTurret" ||
           sameTeam(other.team, leader.tank.team)) return false;
       if (other.controller === "human") {
-        if (game.linkKey || game.garage.doorTransit || game.blueRoom?.entryTransit ||
+        if (!hasSpareTank(other) || game.linkKey || game.garage.doorTransit || game.blueRoom?.entryTransit ||
             (game.mode === "siege" && game.siege.time < 1.25)) return false;
         if (game.mode === "garage") {
           const layout = garageLayout(), pad = layout.pads[other.tankSlotIndex];
@@ -3484,6 +3491,7 @@
 
     function releaseBlueUnit(unit) {
       const { leader, tank, slot } = unit;
+      if (tank.alive) return;
       leader.units = leader.units.filter(other => other !== unit);
       removeBlueTankFromRooms(tank);
       if (!slot) return;
@@ -3495,12 +3503,19 @@
     }
 
     function takeBlueControl(leader, tank) {
+      if (tank.controller === "human" && !hasSpareTank(tank)) return breakBlueLink(leader);
       const account = tank.controller === "human" && game.accounts[tank.accountId];
       const slot = account ? accountTankSlot(account, tank.tankSlotIndex) : null;
       if (slot) rememberTank(tank);
       leader.link = null;
       leader.linkCooldown = BLUE_LINK_SECONDS;
       tank.blueVeins = null;
+      addBlueUnit(leader, tank, slot);
+      if (slot) leader.displaced = account;
+      else saveAccounts();
+    }
+
+    function addBlueUnit(leader, tank, slot) {
       // Keep the actual hull and its weapon state, but never write the blue livery to a loadout.
       Object.assign(tank, { id: "blue-unit-" + ++blueUnitSerial, team: leader.tank.team,
         controller: "ai", playerIndex: -1, roaming: true, blueUnit: true,
@@ -3511,9 +3526,63 @@
           phase: "active", brain: leader.session.brain, speedSettingUnlocked: false, aiDamage: 0, kills: 0
         }};
       leader.units.push(unit);
-      if (slot) {
-        linkedSlots.set(slot, unit);
-        leader.displaced = account;
+      if (slot) linkedSlots.set(slot, unit);
+      return unit;
+    }
+
+    // Save the hull, not the live room, targets, projectiles or references to its leader.
+    const blueHullFields = [
+      "x", "y", "hp", "maxHp", "speed", "name", "tankStyle", "bodyStyle", "gunStyle",
+      "accuracyTraining", "armorLevel", "reloadTime", "bulletSpeed", "bulletDamage", "shellCount",
+      "shellColor", "laserGun", "laserLevel", "cannonGun", "rocketPod", "trackingRockets",
+      "rocketLevel", "rocketOnly", "rocketDamage", "rocketSpeed", "rocketProximity",
+      "rocketReloadTime", "launcherReloadTime", "dualLauncher", "electricTracks", "shrinkBody",
+      "waterGlide", "floatDodge", "repairDroneLevel", "droneColor", "mineDropper", "mineDestroyer",
+      "barricadeUpgrade", "airstrikeLevel", "aiRole", "aimTier", "fixedGun", "scoreValue"
+    ];
+    const blueHullClocks = [...reloadClocks, "bodyAngle", "turretAngle", "shrinkTime",
+      "shrinkCooldown", "electricSplitTime", "splitCooldown", "floatHitCount"];
+
+    function saveBlueSquad(leader) {
+      return leader.units.filter(u => u.tank.alive).map(unit => {
+        const { tank, kind, mode, level, via, arrival } = unit;
+        const hull = { r: tank.baseRadius, visualScale: tank.baseVisualScale, shellRadius: tank.baseShellRadius };
+        for (const key of [...blueHullFields, ...blueHullClocks]) hull[key] = tank[key];
+        return { kind, mode, level, via, arrival, hull,
+          garageWidth: kind === "garage" ? garageLayout().w : undefined,
+          recalling: unit.recalling || (!leader.tank.alive && kind !== "blueRoom"),
+          ownerId: unit.slot ? tank.accountId : null, slotIndex: unit.slot ? tank.tankSlotIndex : null };
+      });
+    }
+
+    function restoreBlueSquads() {
+      for (const account of game.accounts) {
+        const { roaming, squad } = account.blueRoomAI;
+        if (!roaming || !squad.length) continue;
+        const leader = newBluePilot(account);
+        for (const saved of squad) {
+          const hull = saved?.hull;
+          if (!hull || !(hull.hp > 0) || ![hull.x, hull.y, hull.hp, hull.maxHp].every(Number.isFinite) ||
+              !["garage", "blueRoom", "arena", "all", "siege", "playground"].includes(saved.kind)) continue;
+          const { ownerId, slotIndex, kind, mode, level, via, arrival, recalling } = saved;
+          const owner = game.accounts[ownerId], slot = owner?.tankSlots[slotIndex];
+          if (ownerId != null && (!slot?.tankOwned || linkedSlots.has(slot) ||
+              !owner.tankSlots.some(other => other !== slot && other.tankOwned && !linkedSlots.has(other)))) continue;
+          const tank = makeTank({ ...hull, accountId: ownerId, tankSlotIndex: slotIndex, ...BLUE_UNIT_PAINT });
+          for (const key of blueHullClocks) if (Number.isFinite(hull[key])) tank[key] = hull[key];
+          applyShrinkScale(tank);
+          if (kind === "garage" && saved.garageWidth > 0) tank.x *= garageLayout().w / saved.garageWidth;
+          const unit = addBlueUnit(leader, tank, slot);
+          Object.assign(unit, { kind, mode, level, via, arrival, recalling });
+        }
+      }
+      for (const account of game.accounts) {
+        if (!linkedSlots.has(accountTankSlot(account))) continue;
+        const spare = account.tankSlots.findIndex(tankSlotAvailable);
+        if (spare < 0) continue;
+        account.activeTankSlot = spare;
+        account.tankBay = account.tankSlots[spare].tankBay;
+        account.upgrades = account.tankSlots[spare].upgrades;
       }
     }
 
@@ -3544,14 +3613,14 @@
     function tryBlueLink(leader, target, dt) {
       const tank = leader.tank, link = leader.link;
       if (link) target = link.target;
-      if (!target || leader.linkCooldown > 0 || !game.tanks.includes(target) ||
+      if (!target || leader.next || leader.linkCooldown > 0 || !game.tanks.includes(target) ||
           game.roundExit || !canLinkTank(leader, target)) {
         breakBlueLink(leader);
         return false;
       }
       const dx = target.x - tank.x, dy = target.y - tank.y, d = Math.hypot(dx, dy);
       const reach = tank.r + target.r + 43;
-      if (!link && (leader.next || d > 280 || target.blueVeins)) return false;
+      if (!link && (d > 280 || target.blueVeins)) return false;
       // A short flexible connection. The leader still has to drive to keep up.
       if (link && (d > reach + 48 || (tank.hp < tank.maxHp * .2 && target.hp > tank.hp && link.time < 2))) {
         breakBlueLink(leader);
@@ -3635,6 +3704,7 @@
       pilot.recallPath = null;
       if (next.kind === "blueRoom") pilot.recalling = false;
       pilot.tank.returnRoute = null;
+      if (pilot.leader) saveAccounts();
     }
 
     function placeBluePilot(pilot) {
@@ -3737,7 +3807,7 @@
       });
       if (pilot.displaced) returnDisplacedPlayer(pilot);
       pilot.saveIn -= dt;
-      if (pilot.saveIn <= 0 && pilot.session.tacticsDirty) {
+      if (pilot.saveIn <= 0 && (pilot.session.tacticsDirty || pilot.units.length)) {
         memory.tactics = pilot.session.brain.tactics;
         memory.speedSetting = pilot.session.speedSetting;
         pilot.session.tacticsDirty = false;
@@ -4443,13 +4513,8 @@
         const pad = layout.pads[index], slot = account.tankSlots[index];
         const broken = slot.repairPending || slot.wreckedUntil > Date.now();
         const training = slot.trainingUntil > Date.now(), arrivingWreck = index === account.activeTankSlot && game.garage.returnFromBattle;
-        if (linkedSlots.has(slot)) {
-          ctx.strokeStyle = "#55cdff"; ctx.lineWidth = 4;
-          ctx.beginPath(); ctx.arc(pad.x, pad.y, 21, -.65, 4.1); ctx.stroke();
-          ctx.fillStyle = "#55cdff";
-          ctx.beginPath(); ctx.moveTo(pad.x - 18, pad.y - 6); ctx.lineTo(pad.x - 19, pad.y - 24);
-          ctx.lineTo(pad.x - 3, pad.y - 17); ctx.fill();
-        } else if (slot.tankOwned && !arrivingWreck && (index !== account.activeTankSlot || !tankSlotAvailable(slot) || training)) {
+        if (linkedSlots.has(slot)) continue;
+        if (slot.tankOwned && !arrivingWreck && (index !== account.activeTankSlot || !tankSlotAvailable(slot) || training)) {
           if (broken) {
             if (slot.repairPending) drawBrokenExitTank(pad.x, pad.y, -Math.PI / 2);
             else drawRebuildingTank(account, slot, pad, layout.padRadius);
@@ -5068,6 +5133,7 @@
         playerWins: Math.max(0, Math.floor(Number(saved.playerWins) || 0)),
         aiWins: Math.max(0, Math.floor(Number(saved.aiWins) || 0)),
         roaming: saved.roaming === true,
+        squad: Array.isArray(saved.squad) ? saved.squad : [],
         confinedUntil: Math.max(0, (Number(saved.confinedUntil) || 0) - (saved.lockVersion === 2 ? 0 : BLUE_LOCK_MS)),
         lockVersion: 2,
         roamKills: Math.max(0, Math.floor(Number(saved.roamKills) || 0)),
@@ -5217,6 +5283,10 @@
 
     function saveAccounts() {
       try {
+        for (const account of game.accounts) {
+          const leader = bluePilots.get(account);
+          if (leader) account.blueRoomAI.squad = saveBlueSquad(leader);
+        }
         localStorage.setItem("tank-clash-accounts-v3", JSON.stringify(game.accounts));
       } catch {}
     }
@@ -12310,6 +12380,7 @@
           garageAccount().blueRoomAI.confinedUntil = Date.now() + BLUE_LOCK_MS;
           recordBlueVisit(currentBluePilot(), true);
         }
+        if (tank.blueUnit) saveAccounts();
         if (tank.controller === "human" && usesTankSlotRecovery(game.mode)) {
           const account = game.accounts[tank.accountId];
           const slot = accountTankSlot(account, tank.tankSlotIndex);
@@ -17298,6 +17369,7 @@
       return `rgb(${r}, ${g}, ${b})`;
     }
 
+    restoreBlueSquads();
     syncShopAccount();
     renderAccounts();
     renderMultiplayerMenu();
