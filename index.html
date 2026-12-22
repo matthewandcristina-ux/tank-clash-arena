@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.17">
+  <meta name="tank-clash-build" content="2026.12.17.18">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.17</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.18</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -9838,6 +9838,7 @@
       for (const key of reloadClocks) tank[key] = Math.max(0, tank[key] - dt);
       if (tank.aiRole === "sandGuard") {
         tank.shieldDown = Math.max(0, (tank.shieldDown || 0) - dt);
+        tank.emitterTravel = clamp((tank.emitterTravel ?? 1) + (tank.shieldDown ? -1 : 1) * dt * 6, 0, 1);
         tank.shieldRipple = Math.max(0, (tank.shieldRipple || 0) - dt);
         tank.shieldDelay = Math.max(0, (tank.shieldDelay || 0) - dt);
         if (!tank.shieldDelay) tank.shieldHeat = Math.max(0, (tank.shieldHeat || 0) - dt * 1.5);
@@ -12129,23 +12130,38 @@
       hitShotTargets(bullet, targets, previousX, previousY);
     }
 
-    const guardRadius = 44, guardArc = .82;
+    const guardField = { front: 44, flatHalf: 24, corner: 16 };
     const shieldColors = ["#148dff", "#17d881", "#ffca28", "#ff3b37"];
 
-    // Intersect the incoming ray with the forward arc drawn between the two emitters.
+    // In turret coordinates the shield is a flat face with two quarter-circle returns.
     function guardIntercept(tank, sx, sy, ex, ey, padding = 0) {
       if (tank.shieldDown > 0) return null;
-      const fx = sx - tank.x, fy = sy - tank.y, dx = ex - sx, dy = ey - sy;
-      const radius = guardRadius * tank.visualScale + padding;
-      const a = dx * dx + dy * dy, b = fx * dx + fy * dy;
-      if (!a || b >= 0) return null;
-      const disc = b * b - a * (fx * fx + fy * fy - radius * radius);
-      if (disc < 0) return null;
-      const t = Math.max(0, (-b - Math.sqrt(disc)) / a);
-      if (t > 1) return null;
-      const angle = Math.atan2(fy + dy * t, fx + dx * t);
-      if (Math.cos(angle - tank.turretAngle) < Math.cos(guardArc)) return null;
-      return { x: sx + dx * t, y: sy + dy * t, t, guard: tank, angle };
+      const { front, flatHalf, corner } = guardField;
+      const c = Math.cos(tank.turretAngle) / tank.visualScale, s = Math.sin(tank.turretAngle) / tank.visualScale;
+      const x = (sx - tank.x) * c + (sy - tank.y) * s;
+      const y = (sy - tank.y) * c - (sx - tank.x) * s;
+      const dx = (ex - sx) * c + (ey - sy) * s, dy = (ey - sy) * c - (ex - sx) * s;
+      const pad = padding / tank.visualScale, base = front - corner;
+      if (x < base || (x > front + pad && x + dx > front + pad)) return null;
+      const hit = (t, fieldX, fieldY) => ({ x: sx + (ex - sx) * t, y: sy + (ey - sy) * t, t, guard: tank, fieldX, fieldY });
+      if (dx < 0) {
+        const t = Math.max(0, (front + pad - x) / dx);
+        if (t <= 1 && Math.abs(y + dy * t) <= flatHalf) return hit(t, front, y + dy * t);
+      }
+      const radius = corner + pad, a = dx * dx + dy * dy;
+      for (const sign of [-1, 1]) {
+        const fx = x - base, fy = y - sign * flatHalf;
+        const b = fx * dx + fy * dy;
+        const disc = b * b - a * (fx * fx + fy * fy - radius * radius);
+        if (b >= 0 || disc < 0) continue;
+        const t = Math.max(0, (-b - Math.sqrt(disc)) / a);
+        const nx = fx + dx * t, ny = fy + dy * t;
+        if (t <= 1 && nx >= 0 && ny * sign >= 0) {
+          const k = corner / Math.hypot(nx, ny);
+          return hit(t, base + nx * k, sign * flatHalf + ny * k);
+        }
+      }
+      return null;
     }
 
     function absorbShieldHit(hit, heat) {
@@ -12154,7 +12170,8 @@
       tank.shieldDelay = 1.2;
       if (!tank.shieldRipple || tank.shieldRipple < .24 || heat >= 1) {
         tank.shieldRipple = .38;
-        tank.rippleAngle = hit.angle - tank.turretAngle;
+        tank.rippleX = hit.fieldX;
+        tank.rippleY = hit.fieldY;
         burst(hit.x, hit.y, "#a2eaff", 4, 86);
       }
       if (tank.shieldHeat >= 4) {
@@ -16333,11 +16350,48 @@
       }
     }
 
+    function drawGuardField(tank, color) {
+      const { front, flatHalf, corner } = guardField;
+      const base = front - corner;
+      ctx.beginPath();
+      ctx.arc(base, -flatHalf, corner, -Math.PI / 2, 0);
+      ctx.arc(base, flatHalf, corner, 0, Math.PI / 2);
+      const glass = ctx.createLinearGradient(base, 0, front, 0);
+      glass.addColorStop(0, color + "08");
+      glass.addColorStop(.8, color + "58");
+      glass.addColorStop(1, color + "b0");
+      ctx.fillStyle = glass;
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4.5;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 7;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = "#edffff";
+      ctx.stroke();
+      if (tank.shieldRipple > 0) {
+        const progress = 1 - tank.shieldRipple / .38;
+        ctx.save();
+        for (const delay of [0, .24]) {
+          if (progress <= delay) continue;
+          ctx.globalAlpha = 1 - progress + delay;
+          ctx.beginPath();
+          ctx.arc(tank.rippleX, tank.rippleY, 2 + (progress - delay) * 24, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
     function drawSandGuard(tank) {
       const active = !(tank.shieldDown > 0);
       const color = active ? shieldColors[Math.floor(tank.shieldHeat || 0)] : "#53667b";
       ctx.lineCap = "round";
       const steel = "#15283d";
+      const slide = tank.emitterTravel ?? 1;
+      if (active) drawGuardField(tank, color);
       ctx.fillStyle = steel;
       roundRect(4, -5.5, 18, 11, 3);
       ctx.fill();
@@ -16345,25 +16399,37 @@
       roundRect(12, -3, 8, 6, 2);
       ctx.fill();
       // Only the light extends beyond the front edge of the hull.
-      const tipX = 24, tipY = 11;
-      const contactX = Math.sqrt(guardRadius ** 2 - tipY ** 2);
+      const tipX = 20 + 4 * slide, tipY = 11;
       for (const side of [-1, 1]) {
         ctx.save();
         ctx.scale(1, side);
         ctx.fillStyle = steel;
         roundRect(3, tipY - 4, tipX - 3, 8, 2);
         ctx.fill();
-        ctx.fillStyle = "#4882b7";
-        ctx.fillRect(7, 9, 10, 4);
-        ctx.fillStyle = "#b6dcf1";
-        ctx.fillRect(7, side > 0 ? 9 : 11, 10, 2);
-        ctx.fillStyle = active ? "#188cff" : "#58778c";
-        ctx.fillRect(19, tipY - 2, tipX - 19, 4);
+        ctx.fillStyle = "#365875";
+        roundRect(7, tipY - 2.5, tipX - 12, 5, 1.5);
+        ctx.fill();
+        ctx.fillStyle = active ? "#81ecff" : "#58778c";
+        roundRect(9, tipY - 1.5, tipX - 15, 3, 1);
+        ctx.fill();
+        ctx.fillStyle = active ? color : "#365875";
+        roundRect(tipX - 4, tipY - 2.5, 4, 5, 1);
+        ctx.fill();
         if (active) {
-          ctx.fillStyle = color;
-          ctx.fillRect(tipX, tipY - 2, contactX - tipX, 4);
-          ctx.fillStyle = "#e2ffff";
-          ctx.fillRect(21, tipY - 1, contactX - 21, 2);
+          const width = guardField.front - tipX;
+          const beam = ctx.createLinearGradient(0, tipY - 4, 0, tipY + 4);
+          beam.addColorStop(0, color + "00");
+          beam.addColorStop(.32, color);
+          beam.addColorStop(.5, "#ffffff");
+          beam.addColorStop(.68, color);
+          beam.addColorStop(1, color + "00");
+          ctx.fillStyle = beam;
+          ctx.fillRect(tipX - 1, tipY - 4, width + 1, 8);
+          ctx.fillStyle = "#efffff";
+          ctx.fillRect(tipX - 2, tipY - .55, width + 2, 1.1);
+          ctx.beginPath();
+          ctx.arc(guardField.front, tipY, 1.6, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.restore();
       }
@@ -16378,31 +16444,6 @@
       ctx.strokeStyle = steel;
       ctx.lineWidth = 3.5;
       ctx.stroke();
-      if (!active) return;
-      ctx.beginPath();
-      ctx.arc(0, 0, guardRadius, -guardArc, guardArc);
-      ctx.fillStyle = color + "44";
-      ctx.fill();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 5;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 6;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = "#edffff";
-      ctx.stroke();
-      if (tank.shieldRipple > 0) {
-        const progress = 1 - tank.shieldRipple / .38;
-        ctx.rotate(tank.rippleAngle);
-        for (const delay of [0, .24]) {
-          if (progress <= delay) continue;
-          ctx.globalAlpha = 1 - progress + delay;
-          ctx.beginPath();
-          ctx.arc(guardRadius, 0, 2 + (progress - delay) * 24, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      }
     }
 
     function drawTurret(tank, blue) {
