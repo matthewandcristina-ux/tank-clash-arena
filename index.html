@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.11">
+  <meta name="tank-clash-build" content="2026.12.17.12">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1703,7 +1703,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.11</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.12</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -15750,17 +15750,25 @@
       const sprays = game.mode === "garage" && tank.controller === "human" ? game.garage.paintSprays : null;
       if (!halves && !sprays?.length) return draw(base);
 
+      const left = halves?.left || base, right = halves?.right || base;
+      const active = sprays?.filter(s => s.accountId === tank.accountId &&
+        s.index === tank.tankSlotIndex && s.part === part && s.before !== s.color);
+      if (left === right && !active?.length) return draw(left);
+
       const drone = part === "drone";
+      // Underlap by one diagonal pixel, even when zoomed out or shrunk.
+      // The right coat still starts exactly at the part's centerline.
+      const transform = ctx.getTransform();
+      const bleed = Math.SQRT2 / Math.max(.01, Math.hypot(transform.c, transform.d));
       for (const side of drone ? ["drone"] : ["left", "right"]) {
-        const sign = side === "left" ? -1 : 1;
         const color = halves?.[side] || base;
         ctx.save();
         if (!drone) {
           ctx.beginPath();
-          ctx.rect(-100, sign < 0 ? -100 : 0, 200, 100);
+          ctx.rect(-100, side === "left" ? -100 : 0, 200, side === "left" ? 100 + bleed : 100);
           ctx.clip();
         }
-        const spray = sprays?.find(s => s.accountId === tank.accountId && paintCovers(s, tank.tankSlotIndex, part, side));
+        const spray = active?.find(s => s.side === side);
         if (spray) {
           const progress = clamp((spray.elapsed - .12) / (garageSpreadDuration - .12), 0, 1);
           if (!progress) draw(spray.before);
