@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.21">
+  <meta name="tank-clash-build" content="2026.12.17.22">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.21</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.22</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -9837,7 +9837,11 @@
       updateShrinkPower(tank, dt);
       for (const key of reloadClocks) tank[key] = Math.max(0, tank[key] - dt);
       if (tank.aiRole === "sandGuard") {
-        tank.shieldDown = Math.max(0, (tank.shieldDown || 0) - dt);
+        const down = tank.shieldDown || 0;
+        tank.shieldDown = Math.max(0, down - dt);
+        if (down > 0 && !tank.shieldDown) tank.shieldRise = dt - down;
+        else if (tank.shieldRise != null) tank.shieldRise += dt;
+        if (tank.shieldRise >= guardBeamTime + guardSpreadTime) tank.shieldRise = null;
         if (tank.shieldCollapse) {
           const wave = tank.shieldCollapse;
           wave.radius += dt * 210;
@@ -9849,7 +9853,8 @@
           }
         }
         const retract = tank.shieldDown && !tank.shieldCollapse;
-        tank.emitterTravel = clamp((tank.emitterTravel ?? 1) + (retract ? -1 : 1) * dt * 6, 0, 1);
+        tank.emitterTravel = tank.shieldRise != null ? Math.min(1, tank.shieldRise / guardBeamTime)
+          : clamp((tank.emitterTravel ?? 1) + (retract ? -1 : 1) * dt * 6, 0, 1);
         if (tank.shieldHeat > 0) coolGuardField(tank, dt);
       }
       if (tank.secondVolley > 0 && (tank.secondVolley -= dt) <= 0 && roomAllowsFire()) {
@@ -11655,7 +11660,7 @@
         return;
       }
       if (tank.reload > 0) return;
-      if (tank.aiRole === "sandGuard" && tank.shieldDown > 0) return;
+      if (tank.aiRole === "sandGuard" && (tank.shieldDown > 0 || tank.shieldRise != null)) return;
       tank.reload = tank.reloadTime;
       if (tank.roaming) {
         garageAccount().blueRoomAI.shotsFired++;
@@ -12143,6 +12148,13 @@
     const shieldCapacity = 12;
     const shieldBlue = "#148dff";
     const shieldHalfLength = guardField.flatHalf + guardField.corner * Math.PI / 2;
+    const guardBeamTime = .16, guardSpreadTime = .32;
+
+    // Distance lit along the rim in either direction from each beam contact.
+    function guardReach(tank) {
+      if (tank.shieldRise == null) return shieldHalfLength - guardField.tipY;
+      return Math.max(0, tank.shieldRise - guardBeamTime) / guardSpreadTime * (shieldHalfLength - guardField.tipY);
+    }
 
     // Signed distance along the rim, measured from the middle of the flat face.
     function shieldSurface(x, y) {
@@ -12201,6 +12213,10 @@
       const hit = (t, fieldX, fieldY) => {
         const surface = shieldSurface(fieldX, fieldY);
         if (wave && Math.abs(surface - wave.origin) <= wave.radius) return null;
+        if (tank.shieldRise != null) {
+          const reach = guardReach(tank);
+          if (!reach || Math.abs(Math.abs(surface) - guardField.tipY) > reach) return null;
+        }
         return { x: sx + (ex - sx) * t, y: sy + (ey - sy) * t, t, guard: tank, fieldX, fieldY, surface };
       };
       if (dx < 0) {
@@ -12243,6 +12259,7 @@
         // Propagate over the whole rim from the actual breaking hit, regardless of color.
         tank.shieldHeat = 0;
         tank.shieldCollapse = { origin: surface, radius: 0 };
+        tank.shieldRise = null;
         tank.shieldDown = 1;
         playFrequencySweep(430, 82, .2, .065);
       }
@@ -16442,7 +16459,9 @@
     }
 
     function drawGuardField(tank) {
-      const { front, flatHalf, corner } = guardField;
+      const { front, flatHalf, corner, tipY } = guardField;
+      const reach = guardReach(tank);
+      if (!reach) return;
       const base = front - corner;
       const wave = tank.shieldCollapse;
       let field = shieldBlue;
@@ -16459,8 +16478,11 @@
         ctx.lineCap = "butt";
         traceGuardSection(-shieldHalfLength, wave.origin - wave.radius);
         traceGuardSection(wave.origin + wave.radius, shieldHalfLength);
+      } else if (reach < tipY) {
+        traceGuardSection(-tipY - reach, -tipY + reach);
+        traceGuardSection(tipY - reach, tipY + reach);
       } else {
-        traceGuardSection(-shieldHalfLength, shieldHalfLength);
+        traceGuardSection(-tipY - reach, tipY + reach);
       }
       ctx.strokeStyle = field;
       if (wave) {
@@ -16468,7 +16490,7 @@
         ctx.lineWidth = 8;
         ctx.stroke();
         ctx.globalAlpha = 1;
-      } else if (tank.shieldHeat > 0) {
+      } else if (tipY + reach > flatHalf && tank.shieldHeat > 0) {
         // Fade the colored edge into the glass without tinting the hull behind it.
         ctx.save();
         ctx.clip();
@@ -16478,7 +16500,7 @@
           ctx.stroke();
         }
         ctx.restore();
-      } else {
+      } else if (tipY + reach > flatHalf) {
         const glass = ctx.createLinearGradient(base, 0, front, 0);
         glass.addColorStop(0, shieldBlue + "08");
         glass.addColorStop(.8, shieldBlue + "58");
@@ -16528,7 +16550,8 @@
         ctx.fill();
         const source = tipX - 3;
         // The pulse turns down each feed and travels back into its slot.
-        const end = wave ? front - Math.max(0, wave.radius - Math.abs(side * tipY - wave.origin)) : front;
+        const end = wave ? front - Math.max(0, wave.radius - Math.abs(side * tipY - wave.origin))
+          : source + (front - source) * slide;
         if ((active || wave) && end > source) {
           const heat = guardJointHeat(tank, side);
           const emitter = tank.shieldFeed?.[side === 1 ? 1 : 0] || 0;
