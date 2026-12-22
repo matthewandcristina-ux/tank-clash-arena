@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.8">
+  <meta name="tank-clash-build" content="2026.12.17.9">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1703,7 +1703,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.8</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.9</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -4200,10 +4200,17 @@
       for (let index = 0; index < layout.pads.length; index++) {
         const pad = layout.pads[index];
         if (broken && account.activeTankSlot === index && Math.hypot(x - pad.x, y - pad.y) <= 3) {
-          if (slot.repairPending) { slot.repairPending = false; slot.wreckedUntil = Date.now() + REPAIR_MS; saveAccounts(); }
+          if (slot.repairPending) startPadRepair(slot);
           game.garage.returnFromBattle = false; game.garage.selectedPad = index; game.garage.tank = null; renderGarage(); break;
         }
       }
+    }
+
+    function startPadRepair(slot) {
+      tankTimers.delete(slot);
+      slot.repairPending = false;
+      slot.wreckedUntil = Date.now() + REPAIR_MS;
+      saveAccounts();
     }
 
     function storeHullDamage(tank) {
@@ -12380,7 +12387,12 @@
           garageAccount().blueRoomAI.confinedUntil = Date.now() + BLUE_LOCK_MS;
           recordBlueVisit(currentBluePilot(), true);
         }
-        if (tank.blueUnit) saveAccounts();
+        if (tank.blueUnit) {
+          // Save the wreck with the kill, before the next frame removes the follower.
+          const slot = currentBluePilot()?.units.find(unit => unit.tank === tank)?.slot;
+          if (slot) startPadRepair(slot);
+          else saveAccounts();
+        }
         if (tank.controller === "human" && usesTankSlotRecovery(game.mode)) {
           const account = game.accounts[tank.accountId];
           const slot = accountTankSlot(account, tank.tankSlotIndex);
