@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.23">
+  <meta name="tank-clash-build" content="2026.12.17.24">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.23</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.24</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -7932,7 +7932,7 @@
       speedUpgradeText.textContent = `Level ${game.upgrades.speed}/5 - Tank speed +${game.upgrades.speed * 20}.`;
       const tier = game.upgrades.bulletSpeed;
       const rockets = ["Orange", "Purple", "Red", "Electric blue"][tier];
-      bulletSpeedUpgradeText.textContent = `Level ${tier}/3 - Shell and rocket speed +${tier * 55}. ${rockets} rockets.` +
+      bulletSpeedUpgradeText.textContent = `Level ${tier}/3 - Shell and side rocket speed +${tier * 55}. ${rockets} side rockets.` +
         (tier === 3 ? " Electric splash slows nearby tanks for 0.75s." : "");
       airstrikeUpgradeText.textContent = game.upgrades.airstrike ? "Equipped - One huge missile strike per battle." : "Locked - Once per battle map missile.";
       bombDropperUpgradeText.textContent = game.upgrades.bombDropper ? "Equipped - Drop a rear bomb during battle." : "Locked - Drop bombs behind your tank.";
@@ -11916,14 +11916,12 @@
 
     const rocketColors = ["#ff9f1c", "#ad56ff", "#ff3247", "#119bff"];
 
-    function rocketFlight(tank, baseSpeed, baseLife, target) {
-      const rocketTier = tank.rocketTier || 0;
-      const speed = baseSpeed + rocketTier * 55;
+    function rocketFlight(tank, speed, baseLife, target) {
       const distance = target ? Math.hypot(target.x - tank.x, target.y - tank.y) : 0;
       // Budget flight time for a moving target, without keeping missed shots alive forever.
       const life = target ? Math.max(baseLife, distance / Math.max(speed * .4, speed - (target.speed || 0)) + 1) : baseLife;
-      return { speed, shot: { rocketTier, life, tracking: !!tank.trackingRockets, homing: !!target,
-        targetId: target?.id ?? null, launchDistance: target ? Math.max(120, distance) : 760 } };
+      return { life, tracking: !!tank.trackingRockets, homing: !!target,
+        targetId: target?.id ?? null, launchDistance: target ? Math.max(120, distance) : 760 };
     }
 
     function fireRocket(tank, ax, ay) {
@@ -11939,10 +11937,13 @@
         muzzles.splice(0, muzzles.length, ...[-1, 1].map((side) => ({ x: base.x - ay * side * 13, y: base.y + ax * side * 13 })));
       }
       const target = tank.trackingRockets ? rocketPodTargets(tank, input[tank.playerIndex]?.targetMode)[0] : null;
-      const { speed, shot } = rocketFlight(tank, tank.rocketSpeed || 430, 2.35, target);
+      const rocketTier = tank.rocketTier || 0;
+      const speed = (tank.rocketSpeed || 430) + rocketTier * 55;
+      const shot = rocketFlight(tank, speed, 2.35, target);
       for (const muzzle of muzzles) {
         projectileStoreFor(tank).push({
           ...shot,
+          rocketTier,
           x: muzzle.x,
           y: muzzle.y,
           vx: ax * speed,
@@ -11958,7 +11959,7 @@
           proximityRadius: tank.rocketProximity || 10,
           damage: tank.rocketDamage || 95
         });
-        burst(muzzle.x + ax * 3, muzzle.y + ay * 3, rocketColors[shot.rocketTier], 9, 160);
+        burst(muzzle.x + ax * 3, muzzle.y + ay * 3, rocketColors[rocketTier], 9, 160);
       }
     }
 
@@ -11974,7 +11975,7 @@
       tank.launcherTargets = targets.length
         ? Array.from({ length: 6 }, (_, index) => targets[index % targets.length].id)
         : [];
-      burst(tank.x, tank.y, rocketColors[tank.rocketTier], 10, 150);
+      burst(tank.x, tank.y, "#8d41c7", 10, 150);
       return true;
     }
 
@@ -12002,7 +12003,7 @@
         ? tank.launcherTargets[index % tank.launcherTargets.length]
         : null;
       const target = tank.trackingRockets && (rocketLock(tank, targetId) || rocketPodTargets(tank, input[tank.playerIndex]?.targetMode)[0]);
-      const { speed, shot } = rocketFlight(tank, 470, 4.6, target);
+      const speed = 470;
       const spread = (index - 2.5) * .075;
       const baseAngle = target
         ? Math.atan2(target.y - tank.y, target.x - tank.x)
@@ -12012,7 +12013,7 @@
       const ay = Math.sin(angle);
       const muzzle = electricTrackWeaponMuzzles(tank, 42, angle)[0];
       projectileStoreFor(tank).push({
-        ...shot,
+        ...rocketFlight(tank, speed, 4.6, target),
         x: muzzle.x,
         y: muzzle.y,
         vx: ax * speed,
@@ -12032,7 +12033,7 @@
         proximityRadius: tank.shrinkTime > 0 ? 9 : 18,
         damage: 64
       });
-      burst(muzzle.x + ax * 4, muzzle.y + ay * 4, rocketColors[shot.rocketTier], 10, 185);
+      burst(muzzle.x + ax * 4, muzzle.y + ay * 4, "#8d41c7", 10, 185);
     }
 
     function updateRocketPods(dt, tanks = game.tanks) {
@@ -16738,7 +16739,7 @@
             ctx.beginPath();
             ctx.arc(2 + column * 19, -10 + row * 10, 4, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = rocketColors[tank.rocketTier || 0];
+            ctx.fillStyle = "#8d41c7";
             ctx.beginPath();
             ctx.arc(2 + column * 19, -10 + row * 10, 2, 0, Math.PI * 2);
             ctx.fill();
@@ -17603,7 +17604,7 @@
         ctx.lineWidth = 3;
         ctx.stroke();
       } else if (bullet.type === "rocket") {
-        ctx.fillStyle = rocketColors[bullet.rocketTier || 0];
+        ctx.fillStyle = bullet.himarsRocket ? "#8d41c7" : rocketColors[bullet.rocketTier || 0];
         roundRect(-10, -5, 24, 10, 5);
         ctx.fill();
         ctx.fillStyle = "#fff7df";
