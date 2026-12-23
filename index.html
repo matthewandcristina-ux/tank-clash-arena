@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.25">
+  <meta name="tank-clash-build" content="2026.12.17.26">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.25</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.26</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -12422,7 +12422,7 @@
             if (bullet.golden) playGoldenHitSound();
             burst(bullet.x, bullet.y, bullet.golden ? "#ffd166" : bullet.cannon ? "#fff7df" : tank.color, bullet.golden ? 24 : bullet.cannon ? 28 : 14, bullet.golden ? 320 : bullet.cannon ? 360 : 240);
           }
-          game.shake = 7;
+          if (bullet.rocketTier !== 3) game.shake = 7;
           if (!bullet.golden) break;
         }
       }
@@ -12754,30 +12754,56 @@
       }
     }
 
+    function chainRocketShock(rocket, tanks, directHit, splash) {
+      const visited = new Set([directHit]), shocked = [];
+      let previous = directHit, damage = splash.get(directHit);
+      while (damage > 0) {
+        let next = null, best = 160;
+        for (const tank of tanks) {
+          if (visited.has(tank) || tank.id === rocket.owner || !rocketEnemy(rocket, tank)) continue;
+          const distance = Math.hypot(tank.x - previous.x, tank.y - previous.y);
+          if (distance > best || !hasLineOfSight(previous.x, previous.y, tank.x, tank.y)) continue;
+          next = tank;
+          best = distance;
+        }
+        if (!next) break;
+        visited.add(next);
+        damage *= .65;
+        // Splash victims conduct the charge without taking a second hit.
+        if (splash.has(next)) damage = Math.min(damage, splash.get(next));
+        else if (!damageTank(next, damage, "rocket")) break;
+        if (!damage) break;
+        next.shockTime = shockDuration;
+        shocked.push(next);
+        previous = next;
+      }
+      if (shocked.length) game.particles.push({ arc: directHit, shocked, life: shockDuration });
+    }
+
     function explodeRocket(rocket, tanks = game.tanks, directHit = null) {
       if (rocket.exploded) return;
       rocket.exploded = true;
       const radius = 112;
-      const discharge = directHit && rocket.rocketTier === 3;
-      const shocked = discharge ? [] : null;
-      burst(rocket.x, rocket.y, rocketColors[rocket.rocketTier || 0], 26, 330);
-      burst(rocket.x, rocket.y, "#fff7df", 16, 240);
-      game.shake = Math.max(game.shake, 12);
+      const electric = rocket.rocketTier === 3;
+      const splash = directHit && electric ? new Map() : null;
+      burst(rocket.x, rocket.y, rocketColors[rocket.rocketTier || 0], electric ? 8 : 26, electric ? 170 : 330);
+      burst(rocket.x, rocket.y, "#fff7df", electric ? 4 : 16, electric ? 120 : 240);
+      if (!electric) game.shake = Math.max(game.shake, 12);
       for (const tank of tanks) {
         if (!tank.alive || tank.parked || tank.id === rocket.owner || sameTeam(tank.team, rocket.team)) continue;
         if (rocket.floatPassedTankIds?.includes(tank.id)) continue;
         const distance = Math.hypot(tank.x - rocket.x, tank.y - rocket.y);
         if (circleTouchesTank(rocket.x, rocket.y, radius, tank)) {
           const falloff = clamp(1 - distance / (radius + tank.r), .25, 1);
-          if (!damageTank(tank, rocket.damage * falloff, "rocket")) continue;
-          if (discharge && tank !== directHit) {
-            tank.shockTime = shockDuration;
-            shocked.push(tank);
-          }
-          burst(tank.x, tank.y, tank.color, 10, 190);
+          const damage = rocket.damage * falloff;
+          const hit = damageTank(tank, damage, "rocket");
+          if (splash) splash.set(tank, hit ? damage : 0);
+          if (!hit) continue;
+          if (splash && tank !== directHit) tank.shockTime = shockDuration;
+          if (!electric) burst(tank.x, tank.y, tank.color, 10, 190);
         }
       }
-      if (discharge) game.particles.push({ arc: directHit, shocked, life: shockDuration });
+      if (splash) chainRocketShock(rocket, tanks, directHit, splash);
     }
 
     function launchAirstrike(tank) {
@@ -13910,6 +13936,11 @@
       playFrequencySweep(72, 39, .3, .16, "triangle", .04);
     }
 
+    function inSecretRoom(item) {
+      const vault = game.sideRoom;
+      return !!vault && (pointInRect(item.x, item.y, vault.room) || pointInRect(item.x, item.y, vault.corridor));
+    }
+
     function endRound(title, text, reward, flow) {
       if (game.ended) return;
       if (game.mode === "blueRoom" && game.blueRoom) {
@@ -13925,14 +13956,16 @@
         game.siege.craftDoor = 1;
       }
       game.shake = 0;
-      game.wrecks = [];
-      game.pickups = [];
+      game.wrecks = game.wrecks.filter(inSecretRoom);
+      game.pickups = game.pickups.filter(inSecretRoom);
       if (won) {
         game.desertWeather = null;
         updateSandstormAudio();
         clearVictoryMines();
       }
-      game.tanks = game.tanks.filter((tank) => tank.controller === "human" || (tank.roaming && tank.alive) || (won && tank.alive) || (game.mode === "blueRoom" && tank.aiRole === "blueRoomSubject" && tank.alive) || (tank.optionalSecret && tank.alive) || (tank.capturedById &&
+      game.tanks = game.tanks.filter((tank) => tank.controller === "human" ||
+        (tank.alive && (won || tank.roaming || tank.optionalSecret || inSecretRoom(tank) ||
+          (game.mode === "blueRoom" && tank.aiRole === "blueRoomSubject"))) || (tank.capturedById &&
         game.tanks.some((owner) => owner.id === tank.capturedById && owner.alive && owner.electricCapturedId === tank.id)));
       for (const tank of game.tanks) {
         if (!tank.alive) {
@@ -17778,37 +17811,20 @@
 
     function drawDischarge({ arc, shocked, life }) {
       ctx.save();
-      ctx.translate(arc.x, arc.y);
       ctx.globalAlpha = Math.min(1, life * 5);
       ctx.beginPath();
-      const pulse = Math.floor(life * 16);
-      const bolt = (angle, start, end, phase) => {
-        ctx.save();
-        ctx.rotate(angle);
-        const segments = Math.max(4, Math.round((end - start) / 12));
-        ctx.moveTo(start, 0);
-        for (let i = 1; i < segments; i++) {
-          const offset = Math.sin(i * 2.5 + pulse * 1.7 + phase) * 8;
-          ctx.lineTo(start + (end - start) * i / segments, offset);
-        }
-        ctx.lineTo(end, 0);
-        ctx.restore();
-      };
-      // Even an isolated hit sparks around the hull. Only splash victims get linked.
-      for (let i = 0; i < 6; i++) {
-        const angle = (i + .25) * Math.PI / 3 + .1 * Math.sin(pulse + i);
-        bolt(angle, arc.r * .7, arc.r + 26 + 12 * Math.sin(pulse + i), i);
-      }
+      let previous = arc;
       for (const target of shocked) {
-        const dx = target.x - arc.x, dy = target.y - arc.y;
-        const length = Math.hypot(dx, dy);
-        if (length < 420) bolt(Math.atan2(dy, dx), 0, length, 0);
+        if (Math.hypot(target.x - previous.x, target.y - previous.y) < 420) {
+          ctx.moveTo(previous.x, previous.y);
+          ctx.lineTo(target.x, target.y);
+        }
+        previous = target;
       }
-      ctx.lineJoin = "round";
-      ctx.lineWidth = 7;
-      ctx.strokeStyle = "#1069ff";
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = "#1175ff";
       ctx.stroke();
-      ctx.lineWidth = 2.7;
+      ctx.lineWidth = 1.5;
       ctx.strokeStyle = "#b5faff";
       ctx.stroke();
       ctx.restore();
