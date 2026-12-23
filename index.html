@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.27">
+  <meta name="tank-clash-build" content="2026.12.17.28">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.27</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.28</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -12300,7 +12300,7 @@
       const wave = tank.shieldCollapse;
       if (tank.shieldDown > 0 && !wave) return null;
       const { front, flatHalf, corner } = guardField;
-      const c = Math.cos(tank.turretAngle) / tank.visualScale, s = Math.sin(tank.turretAngle) / tank.visualScale;
+      const c = Math.cos(tank.bodyAngle) / tank.visualScale, s = Math.sin(tank.bodyAngle) / tank.visualScale;
       const x = (sx - tank.x) * c + (sy - tank.y) * s;
       const y = (sy - tank.y) * c - (sx - tank.x) * s;
       const dx = (ex - sx) * c + (ey - sy) * s, dy = (ey - sy) * c - (ex - sx) * s;
@@ -12367,7 +12367,7 @@
         if (!tank.alive || tank.parked || tank.buried || (tank.forceField && game.blueRoom?.phase === "countdown") || tank.id === bullet.owner || sameTeam(tank.team, bullet.team)) continue;
         if (bullet.floatPassedTankIds?.includes(tank.id)) continue;
         const hitRadius = bullet.type === "rocket" ? Math.max(bullet.r, bullet.proximityRadius || bullet.r) : bullet.r;
-        if (tank.aiRole === "sandGuard") {
+        if (tank.aiRole === "sandGuard" && !bullet.taser) {
           const hit = guardIntercept(tank, previousX, previousY, bullet.x, bullet.y, hitRadius);
           if (hit) {
             absorbShieldHit(hit, 1);
@@ -16364,7 +16364,7 @@
       if (tank.optionalSecret && !game.sideRoom?.revealed) return;
       if (part === "all" && tank.carriedTank?.alive) {
         drawTank(tank, "hull");
-        // Keep a captured guard's emitters and field beneath the driver's gun.
+        // Keep the entire guard under the driver's turret, including its dome.
         drawTank(tank.carriedTank, tank.carriedTank.aiRole === "sandGuard" ? "all" : "hull");
         drawTank(tank, "turret");
         return;
@@ -16472,6 +16472,7 @@
           ctx.fillStyle = "rgba(255,255,255,.55)";
           ctx.fillRect(-14, -15, 10, 3);
         }
+        if (tank.aiRole === "sandGuard") drawGuardMount(tank);
         ctx.restore();
         if (tank.repairDroneLevel > 0) drawRepairDrone(tank, visualScale);
       }
@@ -16651,18 +16652,12 @@
       ctx.restore();
     }
 
-    function drawSandGuard(tank) {
+    function drawGuardMount(tank) {
       const active = !(tank.shieldDown > 0);
       const wave = tank.shieldCollapse;
       ctx.lineCap = "round";
       const steel = "#15283d";
       const slide = tank.emitterTravel ?? 1;
-      ctx.fillStyle = steel;
-      roundRect(4, -5.5, 18, 11, 3);
-      ctx.fill();
-      ctx.fillStyle = active ? "#89ecff" : "#467fa8";
-      roundRect(12, -3, 8, 6, 2);
-      ctx.fill();
       const tipX = 20 + 4 * slide, { tipY, front } = guardField;
       for (const side of [-1, 1]) {
         ctx.save();
@@ -16715,8 +16710,17 @@
         }
         ctx.restore();
       }
-      if (active || tank.shieldCollapse) drawGuardField(tank);
-      if (tank.capturedById) return;
+      if (active || wave) drawGuardField(tank);
+    }
+
+    function drawGuardTurret(tank) {
+      const steel = "#15283d";
+      ctx.fillStyle = steel;
+      roundRect(4, -5.5, 18, 11, 3);
+      ctx.fill();
+      ctx.fillStyle = "#89ecff";
+      roundRect(12, -3, 8, 6, 2);
+      ctx.fill();
       const dome = ctx.createRadialGradient(-5, -6, 1, 0, 0, 14);
       dome.addColorStop(0, shade(tank.topColor, .29));
       dome.addColorStop(.55, tank.topColor);
@@ -16732,7 +16736,7 @@
 
     function drawTurret(tank, blue) {
       if (radialBoss(tank)) return drawSunburst(tank);
-      if (tank.aiRole === "sandGuard") return drawSandGuard(tank);
+      if (tank.aiRole === "sandGuard") return drawGuardTurret(tank);
       const paint = turretPainter(tank);
       if (tank.gunStyle === "laser") {
         const hot = tank.laserTime > 0;
