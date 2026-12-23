@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.29">
+  <meta name="tank-clash-build" content="2026.12.17.30">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.29</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.30</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -3549,13 +3549,13 @@
       else saveAccounts();
     }
 
-    function addBlueUnit(leader, tank, slot) {
+    function addBlueUnit(leader, tank, slot, escort = tank.aiRole === "sandGuard" && Math.random() < .75) {
       // Keep the actual hull and its weapon state, but never write the blue livery to a loadout.
       Object.assign(tank, { id: "blue-unit-" + ++blueUnitSerial, team: leader.tank.team,
         controller: "ai", playerIndex: -1, roaming: true, blueUnit: true,
         goldenBulletArmed: false, goldenBulletEquipped: false, aiTargetId: null,
         ...BLUE_UNIT_PAINT });
-      const unit = { tank, leader, slot, kind: leader.kind, via: leader.via, mode: leader.mode,
+      const unit = { tank, leader, slot, escort, kind: leader.kind, via: leader.via, mode: leader.mode,
         level: leader.level, decide: 1, visit: 0, startKills: 0, session: {
           phase: "active", brain: leader.session.brain, speedSettingUnlocked: false, aiDamage: 0, kills: 0
         }};
@@ -3582,7 +3582,7 @@
         const { tank, kind, mode, level, via, arrival } = unit;
         const hull = { r: tank.baseRadius, visualScale: tank.baseVisualScale, shellRadius: tank.baseShellRadius };
         for (const key of [...blueHullFields, ...blueHullClocks]) hull[key] = tank[key];
-        return { kind, mode, level, via, arrival, hull,
+        return { kind, mode, level, via, arrival, hull, escort: unit.escort,
           garageWidth: kind === "garage" ? garageLayout().w : undefined,
           recalling: unit.recalling || (!leader.tank.alive && kind !== "blueRoom"),
           ownerId: unit.slot ? tank.accountId : null, slotIndex: unit.slot ? tank.tankSlotIndex : null };
@@ -3606,7 +3606,7 @@
           for (const key of blueHullClocks) if (Number.isFinite(hull[key])) tank[key] = hull[key];
           applyShrinkScale(tank);
           if (kind === "garage" && saved.garageWidth > 0) tank.x *= garageLayout().w / saved.garageWidth;
-          const unit = addBlueUnit(leader, tank, slot);
+          const unit = addBlueUnit(leader, tank, slot, saved.escort);
           Object.assign(unit, { kind, mode, level, via, arrival, recalling });
         }
       }
@@ -3736,6 +3736,8 @@
         decide: next.kind === "garage" ? 1 + Math.random() * 3 : 7 + Math.random() * 11,
         via: next.via || next.kind, goal: null, crossing: false });
       pilot.recallPath = null;
+      pilot.guardPath = null;
+      pilot.guardOrder = null;
       if (next.kind === "blueRoom") pilot.recalling = false;
       pilot.tank.returnRoute = null;
       if (pilot.leader) saveAccounts();
@@ -3801,7 +3803,7 @@
         if (unit.kind === "blueRoom" && game.mode === "blueRoom" && game.roundExit?.won) {
           removeBlueTankFromRooms(tank);
         }
-        Object.assign(unit, { leader, recalling: unit.kind !== "blueRoom", recallPath: null,
+        Object.assign(unit, { leader, recalling: unit.kind !== "blueRoom", recallPath: null, guardPath: null,
           next: null, crossing: false, goal: null, stuck: 0, decide: 2, wasLocked: leader.wasLocked });
         unit.session.brain = leader.session.brain;
         unit.session.tactic = null;
@@ -8564,6 +8566,8 @@
     }
 
     function makeTank(config) {
+      // Older saved escorts and split-track captures include the oversized guard dimensions.
+      if (config.aiRole === "sandGuard") config = { ...config, r: 25, visualScale: 1 };
       return {
         id: config.id,
         team: config.team,
@@ -9121,13 +9125,13 @@
       boss.reload = 1.5;
       game.tanks.push(boss);
       if (!paired) return;
-      for (let i = 0; i < 8; i++) {
-        // Offset the ring half a sector so none of the guards sits in a firing lane.
-        const angle = (i + .5) * Math.PI / 4;
+      // Center three guards between each pair of firing lanes.
+      for (let i = 0; i < 12; i++) {
+        const angle = (i + .5) * Math.PI / 6;
         const guard = makeTank({
           id: "sentinel" + i, aiRole: "sandGuard", team: "enemies", controller: "ai",
           x: boss.x + 236 * Math.cos(angle), y: boss.y + 236 * Math.sin(angle),
-          color: "#c68e4d", trackColor: "#664630", visualScale: 1.35, r: 34,
+          color: "#c68e4d", trackColor: "#664630",
           hp: 96, maxHp: 96, speed: 178, bulletSpeed: 495, bulletDamage: HULL_DAMAGE * 3,
           reloadTime: 2.6, scoreValue: 24, aimTier: 3
         });
@@ -10532,17 +10536,18 @@
       return path;
     }
 
-    function driveBlueRecall(unit, dt) {
+    function driveBlueToRoom(unit, dt, destination) {
       const tank = unit.tank, home = unit.kind === "garage";
-      const port = home ? garagePort("blueRoom", garageLayout()) : roomPort(unit.kind);
+      const port = home ? garagePort(destination.via || destination.kind, garageLayout()) : roomPort(unit.kind);
       if (!port) return;
       const goal = { x: port.x - port.nx * 45, y: port.y - port.ny * 45 };
       if (Math.hypot(goal.x - tank.x, goal.y - tank.y) < 12) {
-        const kind = home ? "blueRoom" : "garage";
-        unit.next = { kind, mode: kind, level: 1 };
+        unit.next = home ? destination : { kind: "garage", mode: "garage", level: 1 };
         unit.crossing = true;
         return;
       }
+      const end = unit.recallPath?.[0];
+      if (end && (end.x !== goal.x || end.y !== goal.y)) unit.recallPath = null;
       if (!unit.recallPath) {
         unit.recallPath = tankRoute(tank, goal);
         unit.stuck = 0;
@@ -10566,14 +10571,102 @@
       if (unit.stuck > .4) unit.recallPath = null;
     }
 
+    function chooseBlueFormation(leader, threat, nearDoor) {
+      // Movement uses contexts 0-74. Keep separate scores for squad orders.
+      const context = 75 + (threat ? 1 : 0) + (nearDoor ? 2 : 0);
+      const last = leader.guardOrder, room = leader.session;
+      if (last && last.context === context && leader.visit < last.until) return last.action;
+      if (last) learnBlueTactic(room, leader.tank, last);
+      const row = room.brain.tactics[context] ||= Array.from({ length: 9 }, () => [0, 0]);
+      const choices = [0]; // patrol ring
+      if (threat) choices.push(1); // shield wall
+      if (nearDoor) choices.push(2); // cover the entrance
+      const scores = choices.map(i => row[i][0] + .2 / Math.sqrt(1 + row[i][1]) + Math.random() * .35);
+      const action = Math.random() < .15 ? choices[Math.floor(Math.random() * choices.length)]
+        : choices[scores.indexOf(Math.max(...scores))];
+      leader.guardOrder = { context, action, until: leader.visit + 4, hp: leader.tank.hp,
+        dealt: room.aiDamage, kills: room.kills };
+      return action;
+    }
+
+    function driveBlueEscort(unit, target, dt) {
+      const { leader, tank } = unit, core = leader.tank;
+      if (unit.kind !== leader.kind) {
+        const { kind, mode, level, via } = leader;
+        return driveBlueToRoom(unit, dt, { kind, mode, level, via });
+      }
+      unit.recallPath = null;
+      const guards = leader.units.filter(u => u.escort && u.tank.alive && u.kind === unit.kind && !u.recalling);
+      const index = guards.indexOf(unit);
+      const threat = !game.roundExit && nearestEnemy(core);
+      const port = unit.kind === "garage" ? leader.lastDoor && garagePort(leader.lastDoor, garageLayout()) : roomPort(unit.kind);
+      const nearby = threat && Math.hypot(threat.x - core.x, threat.y - core.y) < 550;
+      const nearDoor = port && Math.hypot(core.x - port.x, core.y - port.y) < 265;
+      const formation = leader.next ? 0 : chooseBlueFormation(leader, nearby, nearDoor);
+      let x, y, facing;
+      if (formation === 2 && index < 2) {
+        // Flank the entrance, leaving the center open for the squad to pass.
+        const order = leader.guardOrder;
+        if (order.first !== guards[0] || order.second !== guards[1]) {
+          const offset = t => (t.y - port.y) * port.nx - (t.x - port.x) * port.ny;
+          order.first = guards[0];
+          order.second = guards[1];
+          order.side = offset(guards[0].tank) < (guards[1] ? offset(guards[1].tank) : 0) ? -82 : 82;
+        }
+        const side = index ? -order.side : order.side;
+        x = port.x - port.nx * 135 - port.ny * side;
+        y = port.y - port.ny * 135 + port.nx * side;
+        facing = Math.atan2(port.y - y, port.x - x);
+      } else if (formation === 1) {
+        // A staggered wall with a firing lane for the leader.
+        facing = Math.atan2(threat.y - core.y, threat.x - core.x);
+        const lateral = (index % 2 ? 1 : -1) * (44 + 86 * (Math.floor(index / 2) % 3));
+        const depth = 110 - 98 * Math.floor(index / 6);
+        x = core.x + Math.cos(facing) * depth - Math.sin(facing) * lateral;
+        y = core.y + Math.sin(facing) * depth + Math.cos(facing) * lateral;
+      } else {
+        const radius = Math.max(125, guards.length * 15);
+        facing = leader.visit * .3 + index * 2 * Math.PI / guards.length;
+        x = core.x + radius * Math.cos(facing);
+        y = core.y + radius * Math.sin(facing);
+      }
+      const bounds = tank.garageWorld ? garageLayout() : tank.playgroundBounds || WORLD;
+      const margin = (tank.garageWorld ? GARAGE_WALL_DEPTH : battleRimDepth()) + 44;
+      x = clamp(x, (bounds.x || 0) + margin, (bounds.x || 0) + bounds.w - margin);
+      y = clamp(y, (bounds.y || 0) + margin, (bounds.y || 0) + bounds.h - margin);
+      // Use the same obstacle routes as returning tanks, only when movement stalls.
+      if (unit.stuck > .3) {
+        unit.guardPath = tankRoute(tank, { x, y });
+        unit.stuck = 0;
+      }
+      const path = unit.guardPath;
+      if (path?.length && Math.hypot(path[0].x - x, path[0].y - y) > 115) path.length = 0;
+      while (path?.length && Math.hypot(path.at(-1).x - tank.x, path.at(-1).y - tank.y) < 5) path.pop();
+      const goal = path?.at(-1) || { x, y };
+      const dx = goal.x - tank.x, dy = goal.y - tank.y;
+      const reach = Math.max(12, Math.hypot(dx, dy), tank.speed * dt);
+      const moved = moveTank(tank, dx / reach, dy / reach, dt);
+      unit.stuck = moved || reach < 18 ? 0 : (unit.stuck || 0) + dt;
+      const visible = target && target !== leader.link?.target && hasLineOfSight(tank.x, tank.y, target.x, target.y);
+      if (visible) facing = Math.atan2(target.y - tank.y, target.x - tank.x);
+      tank.turretAngle = lerpAngle(tank.turretAngle, facing, Math.min(1, 6 * dt));
+      if (visible && Math.hypot(target.x - tank.x, target.y - tank.y) <= taserRange &&
+          Math.cos(facing - tank.turretAngle) > .97) fire(tank);
+    }
+
     function driveBluePilot(pilot, dt) {
-      if (pilot.recalling) return driveBlueRecall(pilot, dt);
+      if (pilot.recalling) return driveBlueToRoom(pilot, dt, { kind: "blueRoom", mode: "blueRoom", level: 1 });
       const { tank, session } = pilot;
       const home = pilot.kind === "garage";
       const target = game.roundExit || (home && game.garage.doorTransit) ? null : nearestEnemy(tank);
       pilot.visit += dt;
       if (!pilot.leader && tryBlueLink(pilot, target, dt)) return;
       const locked = pilot.kind === "blueRoom" && blueDoorLocked();
+      if (pilot.escort) {
+        if (game.linkKey === "blueRoom" && game.alertTime > 0) return;
+        if (locked && pilot.leader.kind !== "blueRoom") return;
+        return driveBlueEscort(pilot, target, dt);
+      }
       pilot.decide = pilot.wasLocked && !locked ? 0 : pilot.decide - dt;
       pilot.wasLocked = locked;
       if (locked) pilot.next = null;
@@ -10639,9 +10732,7 @@
       return (distance < 235 ? 0 : distance < 420 ? 1 : 2) * 25 + nearbyEdge * 5 + threat;
     }
 
-    function scoreBlueRoomTactic(room, tank) {
-      const lesson = room.tactic;
-      if (!lesson) return;
+    function learnBlueTactic(room, tank, lesson) {
       const row = room.brain.tactics[lesson.context], entry = row[lesson.action];
       const dealt = (room.aiDamage || 0) - lesson.dealt;
       const taken = Math.max(0, lesson.hp - tank.hp);
@@ -10650,6 +10741,11 @@
       entry[0] += (reward - entry[0]) * .25;
       entry[1] = Math.min(999, entry[1] + 1);
       room.tacticsDirty = true;
+    }
+
+    function scoreBlueRoomTactic(room, tank) {
+      if (!room.tactic) return;
+      learnBlueTactic(room, tank, room.tactic);
       room.tactic = null;
     }
 
