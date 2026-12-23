@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.31">
+  <meta name="tank-clash-build" content="2026.12.17.32">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1202,6 +1202,21 @@
       display: none;
     }
 
+    #supportMenu {
+      position: fixed;
+      z-index: 100;
+      display: grid;
+      gap: 8px;
+      width: min(164px, 90vw);
+      padding: 10px;
+      background: #15243bf5;
+      border: 2px solid #89eaff;
+      border-radius: 8px;
+    }
+
+    #supportMenu button { min-height: 42px; font-size: .76rem; }
+    #supportMenu button:disabled { opacity: .5; }
+
     .airstrikeButton.arming {
       background: rgba(46, 196, 112, .92);
     }
@@ -1706,7 +1721,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.31</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.32</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -1898,9 +1913,23 @@
         <div class="upgradeRow">
           <div>
             <strong>Airstrike</strong>
-            <span id="airstrikeUpgradeText">Locked - Once per battle map missile.</span>
+            <span id="airstrikeUpgradeText">B-17 bombing run.</span>
           </div>
           <button class="smallButton" data-upgrade="airstrike" id="airstrikeUpgradeButton">Buy</button>
+        </div>
+        <div class="upgradeRow">
+          <div>
+            <strong>Strafing Run</strong>
+            <span id="strafingUpgradeText">P-51 Mustang twin machine guns.</span>
+          </div>
+          <button class="smallButton" data-upgrade="strafing" id="strafingUpgradeButton">Buy</button>
+        </div>
+        <div class="upgradeRow">
+          <div>
+            <strong>Artillery</strong>
+            <span id="artilleryUpgradeText">Two field guns, six shells each.</span>
+          </div>
+          <button class="smallButton" data-upgrade="artillery" id="artilleryUpgradeButton">Buy</button>
         </div>
         <div class="upgradeRow">
           <div>
@@ -2178,8 +2207,12 @@
     const speedUpgradeButton = document.getElementById("speedUpgradeButton");
     const bulletSpeedUpgradeText = document.getElementById("bulletSpeedUpgradeText");
     const bulletSpeedUpgradeButton = document.getElementById("bulletSpeedUpgradeButton");
-    const airstrikeUpgradeText = document.getElementById("airstrikeUpgradeText");
-    const airstrikeUpgradeButton = document.getElementById("airstrikeUpgradeButton");
+    const supportTypes = {
+      airstrike: { name: "Airstrike", description: "B-17 bomber drops one heavy bomb." },
+      strafing: { name: "Strafing Run", description: "P-51 Mustang fires two rows of bullets." },
+      artillery: { name: "Artillery", description: "Two field guns fire six shells each at enemies." }
+    };
+    const supportKeys = Object.keys(supportTypes);
     const bombDropperUpgradeText = document.getElementById("bombDropperUpgradeText");
     const bombDropperUpgradeButton = document.getElementById("bombDropperUpgradeButton");
     const laserUpgradeText = document.getElementById("laserUpgradeText");
@@ -2366,7 +2399,7 @@
     }
 
     function resize() {
-      const overview = game.state === "playing" && (game.mode === "blueRoom" || game.airstrikeAim || game.airstrikes.length);
+      const overview = game.state === "playing" && (game.mode === "blueRoom" || supportOverview());
       if (overview) overviewRenderUntil = performance.now() + 650;
       const dpr = Math.min(devicePixelRatio || 1, overview || performance.now() < overviewRenderUntil ? 1 : 2);
       const width = Math.floor((canvas.clientWidth || innerWidth) * dpr);
@@ -2423,6 +2456,7 @@
       if (screen !== "game") hud.classList.remove("pickingMap");
       if (screen !== "game") touchLayer.classList.remove("pickingMap");
       if (screen !== "game") touchLayer.classList.remove("manualAim");
+      closeSupportMenu();
       if (screen !== "game") game.airstrikeAim = null;
       centerMessage.classList.remove("active");
       goldenPrompt.classList.remove("active");
@@ -3144,6 +3178,7 @@
         shrinkBody: !!account.mysteryShrinkUnlocked && !!tankClass.shrinkBody,
         laserLevel: upgrades.laser || 0, armorLevel: armorLevel + (tankClass.armorLevel || 0),
         rocketLevel: upgrades.rocket || 0, airstrikeLevel: upgrades.airstrike || 0, repairDroneLevel: upgrades.repairDrone || 0,
+        strafingLevel: upgrades.strafing || 0, artilleryLevel: upgrades.artillery || 0,
         mineDropper: !!upgrades.bombDropper,
         mineDestroyer: !tankClass.waterGlide && (!!upgrades.mineDestroyer || tankClass.utility === "mineDestroyer"),
         barricadeUpgrade: !!upgrades.barricade,
@@ -4642,7 +4677,7 @@
       const driver = game.garage.tank;
       drawTankLasers(driver && !game.tanks.includes(driver) ? [...game.tanks, driver] : game.tanks);
       drawLinkedRoomBeams("garage");
-      for (const strike of game.airstrikes) drawAirstrikeMissile(strike);
+      drawSupport();
       drawRoomHealth();
       if (game.airstrikeAim) drawAirstrikeAim(game.airstrikeAim);
       drawParticles();
@@ -5161,7 +5196,7 @@
     }
 
     function defaultUpgrades() {
-      return { damage: 0, armor: 0, rocket: 0, reload: 0, speed: 0, bulletSpeed: 0, airstrike: 0, bombDropper: 0, laser: 0, trackingRockets: 0, barricade: 0, mineDestroyer: 0, paint: 0, repairDrone: 0 };
+      return { damage: 0, armor: 0, rocket: 0, reload: 0, speed: 0, bulletSpeed: 0, airstrike: 0, strafing: 0, artillery: 0, bombDropper: 0, laser: 0, trackingRockets: 0, barricade: 0, mineDestroyer: 0, paint: 0, repairDrone: 0 };
     }
 
     function normalizeUpgrades(saved = {}) {
@@ -6787,8 +6822,6 @@
       for (const shot of game.bullets) drawBullet(shot);
       drawLasers();
       drawLinkedRoomBeams("playground");
-      for (const strike of game.airstrikes) drawAirstrikeMissile(strike);
-      if (game.airstrikeAim) drawAirstrikeAim(game.airstrikeAim);
       if (room.echo?.tank) {
         ctx.save(); ctx.globalAlpha = .56;
         drawTank(room.echo.tank);
@@ -6808,7 +6841,9 @@
         ctx.restore();
       } else drawTank(room.tank);
       for (const tank of game.tanks) if (tank.roaming && tank.alive) drawTank(tank);
+      drawSupport();
       drawRoomHealth();
+      if (game.airstrikeAim) drawAirstrikeAim(game.airstrikeAim);
       drawParticles();
       ctx.restore();
       ctx.restore();
@@ -7907,7 +7942,7 @@
     function upgradeCost(type) {
       const level = game.upgrades[type] || 0;
       if (type === "rocket") return level > 0 ? null : 65;
-      if (type === "airstrike") return level > 0 ? null : 1000;
+      if (supportKeys.includes(type)) return level > 0 ? null : 2000;
       if (type === "bombDropper") return level > 0 ? null : 140;
       if (type === "laser") {
         if (!game.tankBay?.owned?.guns?.laser) return "locked";
@@ -7956,7 +7991,6 @@
       const reloadCost = upgradeCost("reload");
       const speedCost = upgradeCost("speed");
       const bulletSpeedCost = upgradeCost("bulletSpeed");
-      const airstrikeCost = upgradeCost("airstrike");
       const bombDropperCost = upgradeCost("bombDropper");
       const laserCost = upgradeCost("laser");
       const trackingRocketCost = upgradeCost("trackingRockets");
@@ -7974,7 +8008,14 @@
       const rockets = ["Orange", "Purple", "Red", "Electric blue"][tier];
       bulletSpeedUpgradeText.textContent = `Level ${tier}/3 - Shell and rocket speed +${tier * 55}. ${rockets} side rockets and HIMARS missiles.` +
         (tier === 3 ? " Electric splash slows nearby tanks for 0.75s." : "");
-      airstrikeUpgradeText.textContent = game.upgrades.airstrike ? "Equipped - One huge missile strike per battle." : "Locked - Once per battle map missile.";
+      for (const kind of supportKeys) {
+        const cost = upgradeCost(kind);
+        const button = document.getElementById(kind + "UpgradeButton");
+        document.getElementById(kind + "UpgradeText").textContent =
+          supportTypes[kind].description + " Once per battle.";
+        button.textContent = cost === null ? "Owned" : "Buy " + cost;
+        button.disabled = cost === null || game.steelBucks < cost;
+      }
       bombDropperUpgradeText.textContent = game.upgrades.bombDropper ? "Equipped - Drop a rear bomb during battle." : "Locked - Drop bombs behind your tank.";
       laserUpgradeText.textContent = laserCost === "locked" ? "Locked - Buy the Laser Gun in Tank Bay first." : `Level ${game.upgrades.laser}/3 - Beam power +${game.upgrades.laser * 25}%.`;
       trackingRocketUpgradeText.textContent = trackingRocketCost === "locked"
@@ -8003,7 +8044,6 @@
       reloadUpgradeButton.textContent = reloadCost === null ? "Maxed" : `Buy ${reloadCost}`;
       speedUpgradeButton.textContent = speedCost === null ? "Maxed" : `Buy ${speedCost}`;
       bulletSpeedUpgradeButton.textContent = bulletSpeedCost === null ? "Maxed" : `Buy ${bulletSpeedCost}`;
-      airstrikeUpgradeButton.textContent = airstrikeCost === null ? "Owned" : `Buy ${airstrikeCost}`;
       bombDropperUpgradeButton.textContent = bombDropperCost === null ? "Owned" : `Buy ${bombDropperCost}`;
       laserUpgradeButton.textContent = laserCost === "locked" ? "Locked" : laserCost === null ? "Maxed" : `Buy ${laserCost}`;
       trackingRocketUpgradeButton.textContent = trackingRocketCost === "locked" ? "Locked" : trackingRocketCost === null ? "Owned" : `Buy ${trackingRocketCost}`;
@@ -8017,7 +8057,6 @@
       reloadUpgradeButton.disabled = reloadCost === null || game.steelBucks < reloadCost;
       speedUpgradeButton.disabled = speedCost === null || game.steelBucks < speedCost;
       bulletSpeedUpgradeButton.disabled = bulletSpeedCost === null || game.steelBucks < bulletSpeedCost;
-      airstrikeUpgradeButton.disabled = airstrikeCost === null || game.steelBucks < airstrikeCost;
       bombDropperUpgradeButton.disabled = bombDropperCost === null || game.steelBucks < bombDropperCost;
       laserUpgradeButton.disabled = laserCost === "locked" || laserCost === null || game.steelBucks < laserCost;
       trackingRocketUpgradeButton.disabled = trackingRocketCost === "locked" || trackingRocketCost === null || game.steelBucks < trackingRocketCost;
@@ -8694,10 +8733,14 @@
         rocketSpeed: config.rocketSpeed || 430,
         rocketProximity: config.rocketProximity || 10,
         airstrikeLevel: config.airstrikeLevel || 0,
+        strafingLevel: config.strafingLevel || 0,
+        artilleryLevel: config.artilleryLevel || 0,
         repairDroneLevel: clamp(Math.floor(Number(config.repairDroneLevel) || 0), 0, MAX_REPAIR_DRONE_LEVEL),
         repairDronePulse: 0,
         repairDroneClock: 0,
         airstrikeUsed: false,
+        strafingUsed: false,
+        artilleryUsed: false,
         mineDropper: !!config.mineDropper,
         mineDestroyer: !!config.mineDestroyer,
         barricadeUpgrade: !!config.barricadeUpgrade,
@@ -10322,7 +10365,7 @@
         return;
       }
       const tank = game.tanks.find(t => t.id === aim.owner && t.alive);
-      if (!tank || tank.airstrikeUsed) {
+      if (!tank || tank[(aim.kind || "airstrike") + "Used"]) {
         game.airstrikeAim = null;
         updateAirstrikeButtons();
         return;
@@ -10333,11 +10376,73 @@
 
     function updateAirstrikes(dt) {
       for (const strike of game.airstrikes) {
-        strike.timer -= dt;
-        strike.spin += dt * 7;
-        if (strike.timer <= 0 && !strike.exploded) explodeAirstrike(strike);
+        strike.time += dt;
+        if (strike.kind === "artillery") updateBattery(strike);
+        else if (strike.kind === "strafing") updateStrafe(strike);
+        else if (strike.time >= strike.impact && !strike.exploded) {
+          explodeAirstrike(strike);
+          if (!game.linkKey) playTankExplosionSound();
+        }
       }
-      game.airstrikes = game.airstrikes.filter((strike) => !strike.exploded);
+      game.airstrikes = game.airstrikes.filter(strike => strike.time < strike.duration);
+    }
+
+    function updateStrafe(run) {
+      // Schedule by distance, not frames. One pair always lands on the crosshair.
+      while (run.nextX < run.width && strafeImpactTime(run, run.nextX) <= run.time) {
+        const x = run.nextX;
+        run.nextX += 34;
+        const targets = game.tanks.filter(tank => rocketEnemy(run, tank));
+        for (const side of [-1, 1]) {
+          const y = run.y + side * 14;
+          if (y < 0 || y > WORLD.h) continue;
+          const shot = { owner: run.owner, team: run.team, x, y, r: 3, damage: HULL_DAMAGE, life: 1 };
+          hitShotTargets(shot, targets, x - 68, y);
+          if (shot.life > 0) {
+            game.particles.push({ x, y, vx: -10, vy: side * 9, life: .24, color: "#6c5337", size: 3.5, grow: 12 });
+          }
+        }
+        if (!game.linkKey && run.time >= run.nextSound) {
+          playNoiseBurst(.045, .12, 1050);
+          run.nextSound = run.time + .075;
+        }
+      }
+    }
+
+    function strafeImpactTime(run, x) {
+      return (x - run.startX - 230) / run.speed;
+    }
+
+    function updateBattery(battery) {
+      for (const gun of battery.guns) {
+        while (gun.fired < 6 && battery.time >= gun.next) {
+          const enemies = game.tanks.filter(t => rocketEnemy(battery, t));
+          const target = enemies.length ? enemies[(gun.fired * 2 + gun.index) % enemies.length] : gun.target;
+          const { x, y } = target;
+          gun.target = { x, y };
+          gun.angle = Math.atan2(y - gun.y, x - gun.x);
+          gun.lastShot = gun.next;
+          gun.next += 1;
+          gun.fired++;
+          battery.shells.push({ x, y, gun, fired: gun.lastShot, hit: false });
+          if (!game.linkKey) playCannonFireSound();
+        }
+      }
+      for (const shell of battery.shells) {
+        if (shell.hit || battery.time < shell.fired + 1) continue;
+        shell.hit = true;
+        const { x, y } = shell;
+        burst(x, y, "#ff9f1c", 24, 300);
+        burst(x, y, "#fff2b2", 10, 170);
+        burst(x, y, "#495057", 12, 185);
+        if (!game.linkKey) playTankExplosionSound();
+        game.shake = Math.max(game.shake, 6);
+        for (const tank of game.tanks) {
+          if (rocketEnemy(battery, tank) && circleTouchesTank(x, y, battery.radius, tank)) {
+            damageTank(tank, 3 * HULL_DAMAGE, "artillery");
+          }
+        }
+      }
     }
 
     function updateHumanTank(tank, dt) {
@@ -12943,25 +13048,60 @@
       if (splash) chainRocketShock(rocket, tanks, directHit, splash);
     }
 
+    function launchArtillery(tank, aim = tank) {
+      const room = activeRoom();
+      const door = room === "garage" ? garagePort("all", garageLayout()) : roomPort(room);
+      const port = door || { x: 42, y: WORLD.h / 2, nx: -1, ny: 0, half: 58 };
+      const exit = room === "playground" ? game.playground.exit : null;
+      const enemies = game.tanks.filter(t => rocketEnemy(tank, t));
+      const guns = [-1, 1].map((side, index) => {
+        // Most levels use the same gate for entry and exit. Leave its opening clear.
+        const offset = side * (port.half + 69);
+        const far = exit && index === 1;
+        const x = clamp(far ? exit.x : port.x - port.nx * 68 - port.ny * offset, 85, WORLD.w - 85);
+        const y = clamp(far ? exit.y + (exit.y < WORLD.h / 2 ? 115 : -115) :
+          port.y - port.ny * 68 + port.nx * offset, 85, WORLD.h - 85);
+        const target = enemies[index] || enemies[0] || aim;
+        return { index, x, y, target: { x: target.x, y: target.y },
+          angle: Math.atan2(target.y - y, target.x - x), fired: 0, lastShot: -1, next: .25 + index * .5 };
+      });
+      tank.artilleryUsed = true;
+      game.airstrikes.push({ kind: "artillery", guns, shells: [], time: 0, duration: 7.15,
+        owner: tank.id, team: tank.team, radius: 94 });
+    }
+
     function launchAirstrike(tank) {
       if (!roomAllowsAirstrike()) return;
       const aim = game.airstrikeAim;
-      if (!aim || aim.owner !== tank.id || aim.charge < 1 || tank.airstrikeUsed || tank.airstrikeLevel <= 0) return;
-      tank.airstrikeUsed = true;
-      game.airstrikes.push({
-        x: aim.x,
-        y: aim.y,
-        team: tank.team,
-        owner: tank.id,
-        garageWorld: !!tank.garageWorld,
-        timer: .9,
-        total: .9,
-        spin: 0,
-        exploded: false
-      });
+      const kind = aim?.kind || "airstrike";
+      if (!aim || aim.owner !== tank.id || aim.charge < 1 || tank[kind + "Used"] || !tank[kind + "Level"]) return;
+      if (kind === "artillery") launchArtillery(tank, aim);
+      else {
+        const width = visibleWorldWidth();
+        const x = clamp(aim.x, 0, width);
+        const run = { kind, x, y: aim.y, team: tank.team, owner: tank.id, time: 0, width };
+        if (kind === "strafing") {
+          run.startX = -480;
+          run.speed = Math.max(715, (width + 700) / 4);
+          run.duration = (width + 180 - run.startX) / run.speed;
+          run.nextX = x % 34;
+          run.nextSound = 0;
+        } else {
+          // Approach from the longer side so the bomber clears the target before detonation.
+          run.dir = x >= width / 2 ? 1 : -1;
+          run.release = .32;
+          run.crossing = .65;
+          run.impact = .9;
+          run.speed = (Math.max(x, width - x) + 250) / run.crossing;
+          run.duration = 1.55;
+        }
+        game.airstrikes.push(run);
+        tank[kind + "Used"] = true;
+        playFrequencySweep(kind === "strafing" ? 155 : 87, 48, run.duration, .16, "triangle");
+        playNoiseBurst(run.duration, .09, 325);
+      }
       game.airstrikeAim = null;
       updateAirstrikeButtons();
-      burst(aim.x, aim.y, "#fff7df", 16, 160);
     }
 
     function explodeAirstrike(strike) {
@@ -13235,7 +13375,7 @@
         const layout = garageLayout();
         return { camera: game.garage.camera || makeGarageCamera(layout), width: innerWidth, height: innerHeight };
       }
-      const split = !game.airstrikeAim && (game.mode === "versus" || game.mode === "capturePvp") && game.activePlayers.length === 2;
+      const split = !supportOverview() && (game.mode === "versus" || game.mode === "capturePvp") && game.activePlayers.length === 2;
       const viewWidth = split ? innerWidth / 2 : innerWidth;
       const camera = split
         ? (tank.playerIndex === 1 ? game.cameraB : game.cameraA)
@@ -14270,7 +14410,7 @@
     }
 
     function draw() {
-      const overview = game.state === "playing" && (game.mode === "blueRoom" || game.airstrikeAim || game.airstrikes.length);
+      const overview = game.state === "playing" && (game.mode === "blueRoom" || supportOverview());
       if (overview) overviewRenderUntil = performance.now() + 650;
       const pixelRatio = Math.min(devicePixelRatio || 1, overview || performance.now() < overviewRenderUntil ? 1 : 2);
       if (pixelRatio !== canvasPixelRatio) resize();
@@ -14303,7 +14443,7 @@
           (bossStages.includes(stage) || (stage === 38 && !game.ambushLine))) {
         game.cameraA = makeFullMapCamera(innerWidth, innerHeight);
         drawWorld(game.cameraA, { x: 0, y: 0, w: innerWidth, h: innerHeight });
-      } else if (game.airstrikeAim && game.state === "playing") {
+      } else if (supportOverview() && game.state === "playing") {
         game.cameraA = smoothCamera(game.cameraA, makeFullMapCamera(innerWidth, innerHeight));
         drawWorld(game.cameraA, { x: 0, y: 0, w: innerWidth, h: innerHeight });
       } else if (game.mode === "blueRoom" && game.state === "playing") {
@@ -14558,7 +14698,6 @@
       for (const bullet of game.bullets) drawBullet(bullet);
       drawLasers();
       drawLinkedRoomBeams(battleConnection());
-      for (const strike of game.airstrikes) drawAirstrikeMissile(strike);
       if (game.mode === "siege") drawSiegeEffects();
       drawBlueDoorTrail();
       for (const tank of game.tanks) if (tank.alive && !tank.capturedById) {
@@ -14581,6 +14720,7 @@
         drawBrokenExitTank(tank.x, tank.y, tank.bodyAngle);
         ctx.restore();
       }
+      drawSupport();
       drawRoomHealth();
       if (game.mode === "blueRoom") drawBlueRoomForceField();
       if (game.airstrikeAim) drawAirstrikeAim(game.airstrikeAim);
@@ -17658,6 +17798,10 @@
       ctx.fill();
     }
 
+    function supportOverview() {
+      return game.airstrikeAim || game.airstrikes.some(run => run.kind !== "artillery" && !run.exploded);
+    }
+
     function drawAirstrikeAim(aim) {
       ctx.save();
       ctx.translate(aim.x, aim.y);
@@ -17679,10 +17823,22 @@
       ctx.beginPath();
       ctx.arc(0, 0, 52, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * aim.charge);
       ctx.stroke();
-      ctx.fillStyle = "rgba(239, 71, 111, .18)";
-      ctx.beginPath();
-      ctx.arc(0, 0, 170, 0, Math.PI * 2);
-      ctx.fill();
+      if (aim.kind === "strafing") {
+        ctx.fillStyle = "#ffd32235";
+        ctx.fillRect(-aim.x,-17,visibleWorldWidth(),34);
+        ctx.strokeStyle = "#ffed39"; ctx.lineWidth = 3;
+        ctx.setLineDash([20,10]);
+        for (const sign of [-1,1]) {
+          ctx.beginPath(); ctx.moveTo(-aim.x, sign*14);
+          ctx.lineTo(visibleWorldWidth()-aim.x,sign*14); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = "rgba(239, 71, 111, .18)";
+        ctx.beginPath();
+        ctx.arc(0, 0, aim.kind === "artillery" ? 94 : 170, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.strokeStyle = "rgba(239, 71, 111, .55)";
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -17694,37 +17850,242 @@
       ctx.restore();
     }
 
-    function drawAirstrikeMissile(strike) {
-      const fall = clamp(strike.timer / strike.total, 0, 1);
+    // Paint the airframes once at double resolution. Only the propellers and ordnance animate.
+    const aircraftSprites = new Map();
+    function aircraftSprite(bomber) {
+      if (aircraftSprites.has(bomber)) return aircraftSprites.get(bomber);
+      const sprite = document.createElement("canvas");
+      sprite.width = 800;
+      sprite.height = 1000;
+      const c = sprite.getContext("2d");
+      c.scale(2, 2);
+      c.translate(200, 250);
+      c.lineJoin = "round";
+      const ink = "#1a2931", chrome = "#dfe9ec", green = "#778253", red = "#d73833";
+      const paint = bomber ? green : chrome;
+      const edge = bomber ? "#4b5639" : "#90a5b2";
+      function path(d, fill, stroke = ink, width = 3) {
+        const p = new Path2D(d);
+        if (fill) { c.fillStyle = fill; c.fill(p); }
+        if (stroke) { c.lineWidth = width; c.strokeStyle = stroke; c.stroke(p); }
+      }
+      function disc(x, y, r, color) {
+        c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+        c.fillStyle = color; c.fill();
+      }
+      function metal(...colors) {
+        const g = c.createLinearGradient(0, -22, 0, 22);
+        colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
+        return g;
+      }
+      for (const sign of [-1, 1]) {
+        c.save(); c.scale(1, sign);
+        if (bomber) {
+          path("M-170 4 L-169 74 Q-168 91 -149 88 Q-130 85 -112 7Z", paint);
+          path("M-156 9 L-155 86 M-147 8 L-145 53", null, edge, 2);
+          path("M-46 8 L-13 223 Q-11 245 12 241 Q31 237 36 209 L85 8Z", paint);
+          path("M80 18 L32 209 Q27 226 17 231 L59 17Z","#a2ac78",null);
+          path("M-43 20 L-12 224 L-4 230 L-25 20Z",edge,null);
+          path("M-25 19 L-3 229 M-23 141 L48 141 M-14 210 L35 210 M-36 74 L68 74",null,"#434c36",2);
+          for (const [x, y] of [[69, 56], [51, 115]]) {
+            c.save(); c.translate(x, y);
+            path("M-78 0 Q-56 -15 -12 -15 L14 -15 L14 15 L-12 15 Q-56 15 -78 0Z",metal(edge,"#abb583",green,edge));
+            path("M-6 -15 H14 V15 H-6Z","#354146");
+            path("M0 -13 V13",null,"#a5b2ac",3);
+            path("M10 -13 V13",null,"#ffcc49",4);
+            disc(18,0,7,ink); disc(19,0,4,chrome);
+            c.restore();
+          }
+        } else {
+          path("M-169 6 L-165 73 Q-157 88 -140 72 L-105 6Z",red);
+          path("M-151 11 L-147 75",null,"#932b31");
+          path("M-62 9 L-29 62 L-19 187 Q-17 200 4 200 L47 198 L72 52 L72 7Z",metal("#8a9fac",chrome));
+          path("M-48 22 L-20 64 L-10 189 L-19 189 L-29 62Z",edge,null);
+          path("M-25 91 L65 91 M-19 181 H49 M-12 65 L-3 197",null,edge,2);
+          path("M-29 64 H69 L59 119 H-24Z","#fafafa",null);
+          path("M-28 75 H67 L65 86 H-27Z M-26 97 H63 L61 108 H-25Z",ink,null);
+          path("M-19 182 H49 L47 198 L4 200 Q-18 202 -19 191Z",red);
+          path("M70 35 H87 V43 H70Z M69 48 H81 V55 H69Z",ink);
+        }
+        c.restore();
+      }
+      c.save();
+      c.translate(bomber ? 9 : 13, bomber ? -177 : -150);
+      path("M-10 -36 H10 V36 H-10Z","#fff","#1e3550",4);
+      disc(0,0,22,"#1e3550");
+      path("M20 0 L5 5 L6 19 L-3 8 L-16 12 L-9 0 L-16 -12 L-3 -8 L6 -19 L5 -5Z","white",null);
+      c.restore();
+      const hull = bomber ? metal("#4a553c","#a6b07b","#828d5d","#455237") : metal("#768c9c","#fff",chrome,"#8194a1");
+      if (bomber) {
+        path("M-179 -7 Q-20 -26 126 -20 Q178 -18 178 0 Q178 18 126 20 Q-20 26 -179 7Z",hull);
+        path("M-178 0 L-156 -6 L-75 0 L-156 6Z",edge);
+        path("M-158 -6 L-148 -6 L-148 6 L-158 6Z","#ffd253",null);
+        path("M-87 -12 V12 M-68 -13 V13 M14 -19 V19 M82 -20 V20",null,edge,2);
+        for (const side of [-1,1]) for (const x of [-50,-30,106,122]) disc(x,side*12,4,ink);
+        path("M144 -17 Q176 -14 176 0 Q176 14 144 17 L151 0Z","#73b2bb");
+        path("M151 0 H176 M148 -8 L165 -11 M148 8 L165 11",null,ink,2);
+        path("M92 -17 L110 -10 L110 10 L92 17 L79 14 L79 -14Z","#376580");
+        path("M79 0 H110 M97 -15 V15",null,ink);
+        disc(51,0,15,ink); disc(51,0,12,"#5a8392"); disc(54,-3,7,"#9accdc");
+        path("M50 -4 H72 M50 4 H72",null,ink,4);
+      } else {
+        path("M-177 0 Q-167 -12 -60 -17 L37 -23 L141 -17 Q166 0 141 17 L37 23 L-60 17 Q-167 12 -177 0Z",hull,ink,5);
+        path("M-174 0 Q-166 -14 -126 -12 L-95 0 L-126 12 Q-166 14 -174 0Z",red);
+        path("M-74 -14 V14 M-51 -16 V16",null,ink,10);
+        path("M48 -18 L126 -16 V16 L48 18Z","#535e44",null);
+        path("M-46 0 Q-29 -23 23 -17 Q59 -12 52 0 Q59 12 23 17 Q-29 23 -46 0Z","#214563",ink,5);
+        path("M-34 -1 Q-8 -18 22 -12 L28 -2Z","#97d6e1",null);
+        path("M30 -14 V14",null,ink,5);
+        path("M120 -19 L149 -17 L149 17 L120 19Z",red);
+        path("M152 -13 Q195 0 152 13Z",red);
+        path("M154 -7 L169 -2",null,"#ff9f77",3);
+      }
+      const shadow = document.createElement("canvas");
+      shadow.width = sprite.width; shadow.height = sprite.height;
+      const s = shadow.getContext("2d");
+      s.drawImage(sprite,0,0);
+      s.globalCompositeOperation = "source-in";
+      s.fillStyle = "#142635"; s.fillRect(0,0,800,1000);
+      const art = { sprite, shadow };
+      aircraftSprites.set(bomber, art);
+      return art;
+    }
+
+    function drawFlyover(run) {
+      const bomber = run.kind === "airstrike";
+      const { sprite, shadow } = aircraftSprite(bomber);
+      const x = bomber ? run.x + run.dir * (run.time - run.crossing) * run.speed : run.startX + run.time * run.speed;
+      const scale = bomber ? 1 : .61;
       ctx.save();
-      ctx.translate(strike.x - 150 * fall, strike.y - 220 * fall);
-      ctx.rotate(Math.PI / 2 + .18);
-      ctx.fillStyle = "#ef476f";
-      roundRect(-34, -9, 68, 18, 9);
-      ctx.fill();
-      ctx.fillStyle = "#fff7df";
-      ctx.beginPath();
-      ctx.moveTo(40, 0);
-      ctx.lineTo(20, -14);
-      ctx.lineTo(20, 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#ff9f1c";
-      ctx.beginPath();
-      ctx.moveTo(-38, 0);
-      ctx.lineTo(-62, -13);
-      ctx.lineTo(-52, 0);
-      ctx.lineTo(-62, 13);
-      ctx.closePath();
-      ctx.fill();
+      ctx.translate(x, run.y);
+      ctx.scale(scale, scale);
+      if (run.dir < 0) ctx.rotate(Math.PI);
+      ctx.globalAlpha = .22;
+      ctx.drawImage(shadow, -236, -195, 400, 500);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(sprite, -200, -250, 400, 500);
+      const props = bomber ? [[88,56],[88,-56],[70,115],[70,-115]] : [[150,0]];
+      for (const [px, py] of props) {
+        const r = bomber ? 26 : 62;
+        ctx.fillStyle = "rgba(224,245,255,.32)";
+        ctx.beginPath(); ctx.ellipse(px,py,6,r,0,0,Math.PI * 2); ctx.fill();
+        const blade = Math.cos(run.time * 51 + py) * r;
+        ctx.fillStyle = "rgba(27,42,45,.78)"; ctx.fillRect(px - 2, py - blade, 4, 2 * blade);
+        ctx.fillStyle = "#ffcf47";
+        for (const side of [-1,1]) ctx.fillRect(px - 2,py + side * blade - 2,4,4);
+      }
       ctx.restore();
-      ctx.save();
-      ctx.strokeStyle = "rgba(239,71,111,.45)";
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(strike.x, strike.y, 170, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+    }
+
+    function drawBattery(battery) {
+      for (const gun of battery.guns) {
+        const age = battery.time - gun.lastShot;
+        ctx.save();
+        ctx.translate(gun.x, gun.y);
+        ctx.rotate(gun.angle);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#1b2c33";
+        function plate(x, y, w, h, color, radius = 3) {
+          ctx.fillStyle = color; roundRect(x, y, w, h, radius);
+          ctx.fill(); ctx.stroke();
+        }
+        ctx.fillStyle = "#26344150";
+        ctx.beginPath(); ctx.arc(-3,4,41,0,Math.PI*2); ctx.fill();
+        for (const sign of [-1,1]) {
+          ctx.save(); ctx.rotate(sign * .45);
+          plate(-53,-5,51,10,"#657254"); plate(-55,-10,9,20,"#505d53");
+          ctx.restore();
+          plate(-19,sign*26-7,40,14,"#34424c",5);
+          ctx.fillStyle = "#829198";
+          for (let x=-15; x<=16; x+=6) ctx.fillRect(x,sign*26-5,3,10);
+        }
+        plate(-22,-19,45,38,"#71845b",9);
+        plate(9,-22,14,44,"#aec381");
+        ctx.translate(-11 * Math.max(0,1-age/.24),0);
+        plate(10,-6,62,12,"#728292");
+        plate(64,-9,17,18,"#3d5159");
+        plate(-15,-12,51,24,"#536857",5);
+        ctx.fillStyle = "#b3c898"; ctx.fillRect(-10,-8,40,5);
+        ctx.fillStyle = "#67e4ff"; ctx.fillRect(-9,3,12,4);
+        ctx.fillStyle = "#d3dee1"; ctx.fillRect(39,-4,22,3);
+        if (age < .16) {
+          ctx.globalAlpha = 1-age/.16;
+          ctx.fillStyle = "#fff4a3";
+          ctx.fill(new Path2D("M81 -6 L102 -16 L96 -5 L122 0 L96 6 L102 16 L81 6Z"));
+        }
+        ctx.restore();
+      }
+      for (const shell of battery.shells) {
+        const p = battery.time - shell.fired;
+        if (p > 1.32) continue;
+        const {x,y,gun} = shell;
+        ctx.save();
+        if (!shell.hit) {
+          const sx = gun.x + 79 * Math.cos(gun.angle), sy = gun.y + 79 * Math.sin(gun.angle);
+          const arc = 4*p*(1-p);
+          const bx = sx + (x-sx)*p, by = sy + (y-sy)*p - arc*128;
+          ctx.fillStyle = "#273643";
+          ctx.beginPath(); ctx.arc(bx,by,7+arc*3,0,Math.PI*2); ctx.fill();
+          ctx.fillStyle = "#ffcf52"; ctx.beginPath(); ctx.arc(bx,by,4+arc,0,Math.PI*2); ctx.fill();
+          ctx.lineWidth = 4; ctx.strokeStyle = "#ed213a";
+          ctx.beginPath(); ctx.arc(x,y,battery.radius,0,Math.PI*2); ctx.stroke();
+          ctx.fillStyle = "rgba(246,31,48,.45)";
+          ctx.beginPath(); ctx.arc(x,y,battery.radius*p,0,Math.PI*2); ctx.fill();
+        } else {
+          ctx.globalAlpha = clamp(1-(p-1)/.32,0,1);
+          ctx.fillStyle = "#ffb23699"; ctx.strokeStyle = "#fff2be"; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.arc(x,y,battery.radius*(.6+2*(p-1)),0,Math.PI*2); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawSupport() {
+      for (const run of game.airstrikes) {
+        if (run.kind === "artillery") { drawBattery(run); continue; }
+        ctx.save();
+        if (run.kind === "strafing") {
+          const planeX = run.startX + run.speed * run.time;
+          for (let x = run.nextX; x < run.width; x += 34) {
+            const remaining = strafeImpactTime(run, x) - run.time;
+            if (remaining > .19) break;
+            const t = remaining / .19;
+            const bx = x - t * (230 + .19 * run.speed - 52);
+            for (const sign of [-1,1]) {
+              const by = run.y + sign * (14 + 10*t);
+              ctx.fillStyle = "#80511e";
+              roundRect(bx-10, by-3.5, 21, 7, 3); ctx.fill();
+              ctx.fillStyle = "#ffed39";
+              roundRect(bx-9, by-2.5, 19, 5, 2); ctx.fill();
+            }
+          }
+          if (planeX + 230 < run.width && planeX + 230 + .19 * run.speed > 0 && Math.sin(run.time * 81) > 0) {
+            ctx.fillStyle = "#ffea62";
+            for (const sign of [-1,1]) ctx.fillRect(planeX+50, run.y+sign*24-3, 14,6);
+          }
+        } else {
+          const p = clamp((run.time - run.release) / (run.impact - run.release), 0, 1);
+          ctx.translate(run.x, run.y);
+          if (!run.exploded) {
+            ctx.strokeStyle = "rgba(218,47,48,.76)"; ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.arc(0,0,170,0,Math.PI*2); ctx.stroke();
+            if (p > 0) {
+              ctx.translate(-run.dir * run.speed * (run.crossing - run.release) * (1-p), 0);
+              ctx.scale(run.dir * (1.6-p),1.6-p);
+              ctx.fillStyle = "#22313a";
+              ctx.fill(new Path2D("M-20 -10 L-11 -6 H8 Q26 0 8 6 H-11 L-20 10Z"));
+              ctx.fillStyle = "#ffce44"; ctx.fillRect(4,-6,5,12);
+            }
+          } else if (run.time < run.impact + .4) {
+            const wave = (run.time-run.impact)/.4;
+            ctx.globalAlpha = 1-wave;
+            ctx.fillStyle = "#ffaf2aab"; ctx.strokeStyle = "#fff2a7"; ctx.lineWidth = 10;
+            ctx.beginPath(); ctx.arc(0,0,38 + wave*148,0,Math.PI*2); ctx.fill(); ctx.stroke();
+          }
+        }
+        ctx.restore();
+        drawFlyover(run);
+      }
     }
 
     function drawGoldenBullet(pctx) {
@@ -18061,23 +18422,78 @@
       });
     }
 
-    function toggleAirstrike(index) {
+    let supportMenu;
+
+    function closeSupportMenu() {
+      supportMenu?.remove();
+      supportMenu = null;
+    }
+
+    function openSupportMenu(index, tank, owned) {
+      closeSupportMenu();
+      const menu = document.createElement("div");
+      supportMenu = menu;
+      menu.id = "supportMenu";
+      menu.dataset.owner = tank.id;
+      menu.setAttribute("role", "group");
+      menu.setAttribute("aria-label", "Fire support");
+      for (const kind of owned) {
+        const button = document.createElement("button");
+        button.className = "smallButton";
+        button.textContent = supportTypes[kind].name;
+        button.disabled = tank[kind + "Used"];
+        button.onclick = () => {
+          closeSupportMenu();
+          if (tank === tankForPlayerIndex(index)) toggleAirstrike(index, kind);
+        };
+        menu.appendChild(button);
+      }
+      document.body.appendChild(menu);
+      const rect = document.querySelector('.controlZone[data-player="' + index + '"] .airstrikeButton').getBoundingClientRect();
+      const left = rect.left > menu.offsetWidth + 16 ? rect.left - menu.offsetWidth - 8 : rect.right + 8;
+      menu.style.left = clamp(left, 8, innerWidth - menu.offsetWidth - 8) + "px";
+      menu.style.top = clamp(rect.bottom - menu.offsetHeight, 8, innerHeight - menu.offsetHeight - 8) + "px";
+    }
+
+    addEventListener("pointerdown", e => {
+      if (supportMenu && !supportMenu.contains(e.target) && !e.target.closest(".airstrikeButton")) closeSupportMenu();
+    });
+    addEventListener("keydown", e => {
+      if (e.key === "Escape") closeSupportMenu();
+    });
+
+    function toggleAirstrike(index, kind) {
       if (!["playing", "garage", "playground"].includes(game.state) || game.mapSpinTimer > 0) return;
       if (!roomAllowsAirstrike()) return;
       const tank = tankForPlayerIndex(index);
-      if (!tank || !tank.alive || tank.airstrikeLevel <= 0 || tank.airstrikeUsed) return;
-      if (game.airstrikeAim?.owner === tank.id && game.airstrikeAim.charge >= 1) {
-        launchAirstrike(tank);
+      if (!tank?.alive) return;
+      if (game.airstrikeAim?.owner === tank.id) {
+        if (game.airstrikeAim.charge >= 1) launchAirstrike(tank);
+        else game.airstrikeAim = null;
+        updateAirstrikeButtons();
         return;
       }
+      const owned = supportKeys.filter(key => tank[key + "Level"] > 0);
+      if (owned.every(key => tank[key + "Used"])) return;
+      if (!kind && owned.length > 1) {
+        if (supportMenu?.dataset.owner === String(tank.id)) closeSupportMenu();
+        else openSupportMenu(index, tank, owned);
+        return;
+      }
+      kind ??= owned[0];
+      if (!owned.includes(kind) || tank[kind + "Used"]) return;
+      closeSupportMenu();
       const target = targetEnemy(tank, false);
+      if (kind === "artillery" && game.tanks.some(other => rocketEnemy(tank, other))) {
+        launchArtillery(tank);
+        updateAirstrikeButtons();
+        return;
+      }
       game.airstrikeAim = {
-        owner: tank.id,
-        playerIndex: index,
+        kind, owner: tank.id, playerIndex: index,
         x: target ? target.x : tank.x,
         y: target ? target.y : tank.y,
-        charge: 0,
-        charging: false
+        charge: 0, charging: false
       };
       updateAirstrikeButtons();
     }
@@ -18087,19 +18503,17 @@
         const index = Number(zone.dataset.player);
         const button = zone.querySelector(".airstrikeButton");
         const tank = tankForPlayerIndex(index);
-        const available = !!tank && tank.alive && tank.airstrikeLevel > 0 && roomAllowsAirstrike();
-        button.classList.toggle("hidden", !available);
-        button.classList.toggle("used", available && tank.airstrikeUsed);
-        button.classList.toggle("arming", !!game.airstrikeAim && game.airstrikeAim.owner === tank?.id);
-        if (!available) {
-          button.textContent = "Airstrike";
-          return;
-        }
-        if (tank.airstrikeUsed) button.textContent = "Used";
-        else if (game.airstrikeAim?.owner === tank.id && game.airstrikeAim.charge >= 1) button.textContent = "Launch";
-        else if (game.airstrikeAim?.owner === tank.id) button.textContent = "Hold";
-        else button.textContent = "Airstrike";
+        const owned = tank?.alive && roomAllowsAirstrike() ? supportKeys.filter(key => tank[key + "Level"] > 0) : [];
+        const used = owned.length > 0 && owned.every(key => tank[key + "Used"]);
+        const aim = game.airstrikeAim?.owner === tank?.id && game.airstrikeAim;
+        button.classList.toggle("hidden", !owned.length);
+        button.classList.toggle("used", used);
+        button.classList.toggle("arming", !!aim);
+        const label = used ? "Used" : aim ? (aim.charge >= 1 ? "Launch" : "Hold") :
+          owned.length > 1 ? "Support" : supportTypes[owned[0] || "airstrike"].name;
+        if (button.textContent !== label) button.textContent = label;
       });
+      if (supportMenu && !game.tanks.some(t => t.alive && String(t.id) === supportMenu.dataset.owner)) closeSupportMenu();
     }
 
     function updateMineButtons() {
