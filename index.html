@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.28">
+  <meta name="tank-clash-build" content="2026.12.17.29">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.28</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.29</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -12300,7 +12300,7 @@
       const wave = tank.shieldCollapse;
       if (tank.shieldDown > 0 && !wave) return null;
       const { front, flatHalf, corner } = guardField;
-      const c = Math.cos(tank.bodyAngle) / tank.visualScale, s = Math.sin(tank.bodyAngle) / tank.visualScale;
+      const c = Math.cos(tank.turretAngle) / tank.visualScale, s = Math.sin(tank.turretAngle) / tank.visualScale;
       const x = (sx - tank.x) * c + (sy - tank.y) * s;
       const y = (sy - tank.y) * c - (sx - tank.x) * s;
       const dx = (ex - sx) * c + (ey - sy) * s, dy = (ey - sy) * c - (ex - sx) * s;
@@ -16472,7 +16472,6 @@
           ctx.fillStyle = "rgba(255,255,255,.55)";
           ctx.fillRect(-14, -15, 10, 3);
         }
-        if (tank.aiRole === "sandGuard") drawGuardMount(tank);
         ctx.restore();
         if (tank.repairDroneLevel > 0) drawRepairDrone(tank, visualScale);
       }
@@ -16714,6 +16713,7 @@
     }
 
     function drawGuardTurret(tank) {
+      drawGuardMount(tank);
       const steel = "#15283d";
       ctx.fillStyle = steel;
       roundRect(4, -5.5, 18, 11, 3);
