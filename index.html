@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#172432">
   <!-- Increment this label for each published release. -->
-  <meta name="tank-clash-build" content="2026.12.17.26">
+  <meta name="tank-clash-build" content="2026.12.17.27">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -1706,7 +1706,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.8 7.2M20 4v6h-6"/></svg>
         </button>
       </div>
-      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.26</p>
+      <p id="updateStatus" class="tagline" role="status">Build 2026.12.17.27</p>
       <p id="installHelp" class="tagline" role="status" hidden></p>
       <div class="accountGrid" id="accountGrid"></div>
       <button class="smallButton alt" type="button" data-action="garage">Back</button>
@@ -11746,7 +11746,6 @@
         return;
       }
       if (tank.reload > 0) return;
-      if (tank.aiRole === "sandGuard" && (tank.shieldDown > 0 || tank.shieldRise != null)) return;
       tank.reload = tank.reloadTime;
       if (tank.roaming) {
         garageAccount().blueRoomAI.shotsFired++;
@@ -11762,7 +11761,6 @@
       const ax = Math.cos(shotAngle);
       const ay = Math.sin(shotAngle);
       if (tank.aiRole === "sandGuard") {
-        tank.shieldDown = 1;
         const muzzle = 18 * tank.visualScale;
         projectileStoreFor(tank).push({
           type: "shell", taser: true, team: tank.team, owner: tank.id, angle: shotAngle,
@@ -16366,7 +16364,8 @@
       if (tank.optionalSecret && !game.sideRoom?.revealed) return;
       if (part === "all" && tank.carriedTank?.alive) {
         drawTank(tank, "hull");
-        drawTank(tank.carriedTank, "hull");
+        // Keep a captured guard's emitters and field beneath the driver's gun.
+        drawTank(tank.carriedTank, tank.carriedTank.aiRole === "sandGuard" ? "all" : "hull");
         drawTank(tank, "turret");
         return;
       }
@@ -16717,6 +16716,7 @@
         ctx.restore();
       }
       if (active || tank.shieldCollapse) drawGuardField(tank);
+      if (tank.capturedById) return;
       const dome = ctx.createRadialGradient(-5, -6, 1, 0, 0, 14);
       dome.addColorStop(0, shade(tank.topColor, .29));
       dome.addColorStop(.55, tank.topColor);
